@@ -943,5 +943,13 @@
   "tlcCopie": "Antisèche copiée : collez-la dans votre conversation avec vous-même.",
   "tlcRattrapage": "Une commande a pu arriver pendant que WaCopilote était fermé. Ouvrez votre conversation avec vous-même pour la rattraper.",
   "tlcRattrapee": "(rattrapée)",
-  "tlcRepriseInfo": "L'écoute reprend toute seule au prochain démarrage. Pour exécuter les commandes envoyées pendant un arrêt, ouvrez votre conversation avec vous-même."
+  "tlcRepriseInfo": "L'écoute reprend toute seule au prochain démarrage. Pour exécuter les commandes envoyées pendant un arrêt, ouvrez votre conversation avec vous-même.",
+  "notifTitre": "Notifications",
+  "notifOngletNotifications": "Notifications",
+  "notifVide": "Aucune notification pour l'instant.",
+  "notifEffacer": "Effacer l'historique",
+  "notifNouvelle": "nouveau",
+  "notifCommandeDetectee": "Commande détectée : {{contact}}",
+  "notifSource_commandes": "Commandes",
+  "notifSource_telecommande": "Télécommande"
 }

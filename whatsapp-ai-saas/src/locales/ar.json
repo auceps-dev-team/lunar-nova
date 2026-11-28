@@ -943,5 +943,13 @@
   "tlcCopie": "نُسخت ورقة المساعدة: الصقها في محادثتك مع نفسك.",
   "tlcRattrapage": "ربما وصل أمر أثناء إغلاق WaCopilote. افتح محادثتك مع نفسك لاستدراكه.",
   "tlcRattrapee": "(مُستدرَك)",
-  "tlcRepriseInfo": "يُستأنف الاستماع تلقائيًا عند التشغيل التالي. لتنفيذ الأوامر المرسلة أثناء التوقف، افتح محادثتك مع نفسك."
+  "tlcRepriseInfo": "يُستأنف الاستماع تلقائيًا عند التشغيل التالي. لتنفيذ الأوامر المرسلة أثناء التوقف، افتح محادثتك مع نفسك.",
+  "notifTitre": "الإشعارات",
+  "notifOngletNotifications": "الإشعارات",
+  "notifVide": "لا توجد إشعارات بعد.",
+  "notifEffacer": "مسح السجل",
+  "notifNouvelle": "جديد",
+  "notifCommandeDetectee": "تم رصد طلب: {{contact}}",
+  "notifSource_commandes": "الطلبات",
+  "notifSource_telecommande": "التحكم عن بُعد"
 }

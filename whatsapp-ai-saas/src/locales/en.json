@@ -943,5 +943,13 @@
   "tlcCopie": "Cheat sheet copied: paste it into your chat with yourself.",
   "tlcRattrapage": "A command may have arrived while WaCopilote was closed. Open your chat with yourself to catch it up.",
   "tlcRattrapee": "(caught up)",
-  "tlcRepriseInfo": "Listening resumes on its own at the next start. To run commands sent while it was off, open your chat with yourself."
+  "tlcRepriseInfo": "Listening resumes on its own at the next start. To run commands sent while it was off, open your chat with yourself.",
+  "notifTitre": "Notifications",
+  "notifOngletNotifications": "Notifications",
+  "notifVide": "No notifications yet.",
+  "notifEffacer": "Clear history",
+  "notifNouvelle": "new",
+  "notifCommandeDetectee": "Order detected: {{contact}}",
+  "notifSource_commandes": "Orders",
+  "notifSource_telecommande": "Remote control"
 }

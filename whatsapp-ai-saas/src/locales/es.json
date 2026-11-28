@@ -943,5 +943,13 @@
   "tlcCopie": "Chuleta copiada: péguela en su chat consigo mismo.",
   "tlcRattrapage": "Puede haber llegado un comando mientras WaCopilote estaba cerrado. Abra su chat consigo mismo para recuperarlo.",
   "tlcRattrapee": "(recuperado)",
-  "tlcRepriseInfo": "La escucha se reanuda sola en el próximo inicio. Para ejecutar los comandos enviados durante una parada, abra su chat consigo mismo."
+  "tlcRepriseInfo": "La escucha se reanuda sola en el próximo inicio. Para ejecutar los comandos enviados durante una parada, abra su chat consigo mismo.",
+  "notifTitre": "Notificaciones",
+  "notifOngletNotifications": "Notificaciones",
+  "notifVide": "Todavía no hay notificaciones.",
+  "notifEffacer": "Borrar el historial",
+  "notifNouvelle": "nuevo",
+  "notifCommandeDetectee": "Pedido detectado: {{contact}}",
+  "notifSource_commandes": "Pedidos",
+  "notifSource_telecommande": "Control remoto"
 }
