@@ -57,16 +57,20 @@ export default function useTelecommandeVeille() {
                     for (const id of e.rattrapage || []) {
                         if (rattrapagesSignales.has(id)) continue;
                         rattrapagesSignales.add(id);
-                        showAppNotification(`📱 ${t('tlcRattrapage')}`, 'success');
+                        showAppNotification(`📱 ${t('tlcRattrapage')}`, 'success', { source: 'telecommande', lien: '/telecommande' });
                         notifierSysteme(t('tlcNotifTitre'), t('tlcRattrapage'));
                     }
                     const suite = nouvellesCommandes(journal, dernierId);
                     dernierId = suite.dernierId;
                     for (const c of suite.nouvelles) {
                         const msg = messageCommande(c, t, i18n.language);
-                        showAppNotification(`📱 ${c.texte.split(/\s+/)[0]} — ${msg}`, c.statut === 'ok' ? 'success' : 'error');
+                        const devis = c.statut === 'ok' && c.resultat && c.resultat.type === 'devis';
+                        // Source et lien : lus par l'historique de la cloche (centre de
+                        // notifications), ignorés par une version qui ne l'a pas.
+                        showAppNotification(`📱 ${c.texte.split(/\s+/)[0]} — ${msg}`, c.statut === 'ok' ? 'success' : 'error',
+                            { source: 'telecommande', lien: devis ? '/invoice-builder' : '/telecommande' });
                         notifierSysteme(t('tlcNotifTitre'), `${c.texte}\n${msg}`);
-                        if (c.statut === 'ok' && c.resultat && c.resultat.type === 'devis') fetchInvoices();
+                        if (devis) fetchInvoices();
                     }
                     delai = (e.actives || []).length ? RYTHME_ACTIF_MS : RYTHME_REPOS_MS;
                 }
