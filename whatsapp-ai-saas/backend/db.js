@@ -434,6 +434,41 @@ async function runInitDB() {
             )`,
             ...(versionAuDemarrage > 0 ? requetesFonctionnalitesInstallationExistante() : [])
         ]);
+
+        // v14 (28/11/2026) : arsenal du commercial, 01. Rappels datés, partagés
+        // par les logiciels qui créent des tâches (télécommande, promesses,
+        // appels manqués), et journal de la télécommande. Dates en ISO 8601.
+        await migrateTo(14, [
+            `CREATE TABLE IF NOT EXISTS rappels (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                titre TEXT NOT NULL,
+                client TEXT,
+                echeance TEXT,
+                source TEXT NOT NULL,
+                statut TEXT NOT NULL DEFAULT 'a-faire',
+                cree_le TEXT NOT NULL,
+                fait_le TEXT
+            )`,
+            `CREATE TABLE IF NOT EXISTS telecommande_commandes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                instance_id TEXT,
+                recu_le TEXT NOT NULL,
+                texte TEXT NOT NULL,
+                commande TEXT,
+                statut TEXT NOT NULL,
+                resultat TEXT,
+                erreur TEXT
+            )`
+        ]);
+
+        // v15 (28/11/2026) : rattrapage de la télécommande. Identifiant du
+        // message WhatsApp et heure d'envoi, pour exécuter une seule fois une
+        // commande revue dans la conversation ouverte. En ALTER, et non dans la
+        // v14 : une base où la v14 était déjà passée ne la rejoue pas.
+        await migrateTo(15, [
+            'ALTER TABLE telecommande_commandes ADD COLUMN message_id TEXT',
+            'ALTER TABLE telecommande_commandes ADD COLUMN envoye_le TEXT'
+        ]);
         await synchroniserFonctionnalites(client);
 
         // Doit tourner après la création de toutes les tables, et avant que la

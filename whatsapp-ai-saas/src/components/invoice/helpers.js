@@ -46,6 +46,18 @@ export function freshInvoice(userProfile = {}) {
 }
 
 /**
+ * Devis rouvert dans l'éditeur. Un devis créé hors de l'éditeur (télécommande,
+ * outil MCP, CLI) peut manquer de champs : les valeurs d'un devis neuf les
+ * complètent, et chaque ligne reçoit un identifiant, puisque l'éditeur modifie
+ * et supprime les lignes par leur id.
+ */
+export function invoiceForEditing(inv, userProfile = {}) {
+    const base = freshInvoice(userProfile);
+    const items = (inv.items || []).map((it, i) => (it.id ? it : { ...it, id: `li-${inv.id}-${i}` }));
+    return { ...base, ...inv, items: items.length ? items : base.items };
+}
+
+/**
  * Facture pré-remplie depuis une commande détectée (Orders.jsx pose ce brouillon
  * dans le store, puis ouvre l'éditeur) : profil de l'émetteur, client, notes, et
  * le message WhatsApp en première ligne, à chiffrer.

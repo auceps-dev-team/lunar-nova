@@ -1,0 +1,150 @@
+// Télécommande de poche (arsenal 01) : relevé exécuté dans la page WhatsApp.
+// DOM SYNTHÉTIQUE reproduisant la structure mesurée le 28/11/2026 sur une
+// session réelle (marqueurs seulement, textes inventés) : la ligne
+// « message à soi-même » porte data-testid="message-yourself-row", son aperçu
+// cell-frame-secondary (avec la coche, dont le <title> fait partie du texte),
+// et son heure chat-list-timestamp.
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+const { telecommandeInPage } = require('../telecommande/inPage');
+const sel = require('../wa/waSelectors');
+
+const paquetLivre = () => ({
+    lists: sel.defaultSelectors(),
+    defaults: Object.fromEntries(Object.entries(sel.KEYS).map(([k, d]) => [k, d.defaults])),
+    modes: Object.fromEntries(Object.entries(sel.KEYS).map(([k, d]) => [k, d.mode])),
+});
+
+const ligneSoi = (apercu, heure) => `
+    <div role="row" data-ligne="soi">
+      <div data-testid="message-yourself-row"></div>
+      <div data-testid="cell-frame-title"><span title="Awa" dir="auto">Awa</span><span data-testid="you-label">(Vous)</span></div>
+      <div data-testid="cell-frame-secondary"><span data-testid="last-msg-status"><svg><title>wds-ic-read</title></svg></span><span dir="ltr">${apercu}</span></div>
+      <div data-testid="chat-list-timestamp">${heure}</div>
+    </div>`;
+const autreLigne = `
+    <div role="row"><div data-testid="cell-frame-container">
+      <div data-testid="cell-frame-title"><span title="Kouassi" dir="auto">Kouassi</span></div>
+      <div data-testid="cell-frame-secondary"><span dir="ltr">/devis piège dans une autre conversation 1000</span></div>
+    </div></div>`;
+const afficher = (lignes) => { document.getElementById('pane-side').innerHTML = lignes; };
+const changerSoi = (apercu, heure) => {
+    const l = document.querySelector('[data-ligne="soi"]');
+    l.querySelector('[dir="ltr"]').textContent = apercu;
+    l.querySelector('[data-testid="chat-list-timestamp"]').textContent = heure;
+};
+
+let recues;
+beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 28, 14, 0));
+    recues = [];
+    window.onSelfCommand = (texte) => recues.push(texte);
+    document.body.innerHTML = '<div id="pane-side"></div>';
+});
+afterEach(() => {
+    if (window.__tlc_poller) clearInterval(window.__tlc_poller);
+    delete window.__tlc_poller;
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+});
+
+const lancer = () => telecommandeInPage(sel.inPageSelectors(paquetLivre()));
+
+describe('télécommande — relevé dans la page', () => {
+    it('la commande déjà présente au démarrage n\'est pas rejouée ; une nouvelle l\'est, sans le titre de la coche', async () => {
+        afficher(ligneSoi('/devis Ancien 1 pagne 1000', 'Hier') + autreLigne);
+        lancer();
+        await vi.advanceTimersByTimeAsync(4000);
+        expect(recues).toEqual([]);
+
+        changerSoi('/devis Koné 3 pagnes wax 45000', '14:00');
+        await vi.advanceTimersByTimeAsync(2000);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(recues).toEqual(['/devis Koné 3 pagnes wax 45000']);
+    });
+
+    it('un message sans commande, ou un « / » dans une URL, ne déclenche rien ; les autres conversations sont ignorées', async () => {
+        afficher(ligneSoi('rien', 'Hier') + autreLigne);
+        lancer();
+        changerSoi('penser au fournisseur', '14:00');
+        await vi.advanceTimersByTimeAsync(2000);
+        changerSoi('voir https://exemple.ci/devis', '14:01');
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(recues).toEqual([]);
+    });
+
+    it('ligne absente au démarrage (liste virtualisée) : une apparition ancienne est ignorée, une apparition récente est exécutée', async () => {
+        afficher(autreLigne);
+        lancer();
+        afficher(ligneSoi('/tache vieille tâche', '27/11/2026') + autreLigne);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(recues).toEqual([]);
+
+        clearInterval(window.__tlc_poller); delete window.__tlc_poller;
+        afficher(autreLigne);
+        lancer();
+        afficher(ligneSoi('/rdv Koné demain 10h', '13:59') + autreLigne);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(recues).toEqual(['/rdv Koné demain 10h']);
+    });
+
+    it('ne s\'attache pas deux fois', () => {
+        lancer();
+        const premier = window.__tlc_poller;
+        lancer();
+        expect(window.__tlc_poller).toBe(premier);
+    });
+
+    it('référence au démarrage : le dernier message est signalé au backend, sans être exécuté', () => {
+        const references = [];
+        window.onSelfBaseline = (texte) => references.push(texte);
+        afficher(ligneSoi('/devis Ancien 1 pagne 1000', 'Hier'));
+        lancer();
+        expect(references).toEqual(['/devis Ancien 1 pagne 1000']);
+        expect(recues).toEqual([]);
+        delete window.onSelfBaseline;
+    });
+});
+
+// Conversation avec soi-même OUVERTE : structure mesurée le 28/11/2026
+// (en-tête avec you-label, messages div[role=row] > div[data-id] sans préfixe).
+const message2026 = (id, texte, heure, pointe) => `
+    <div role="row"><div data-id="${id}" data-testid="conv-msg-${id}"><div data-virtualized="false">
+      ${pointe ? '<span data-testid="tail-out" data-icon="tail-out"></span>' : ''}
+      <div data-testid="msg-container">
+        <div class="copyable-text" data-pre-plain-text="[${heure}, 28/11/2026] Awa: "><span class="selectable-text copyable-text">${texte}</span></div>
+        <div data-testid="msg-meta"><span>${heure}</span><span><svg><title>wds-ic-read</title></svg></span></div>
+      </div>
+    </div></div></div>`;
+
+describe('télécommande — rattrapage dans la conversation ouverte', () => {
+    it('conversation avec soi-même ouverte : chaque commande affichée est transmise une fois, avec identifiant et horodatage', async () => {
+        const transmises = [];
+        window.onSelfCommand = (texte, meta) => transmises.push({ texte, meta });
+        afficher(ligneSoi('rien', 'Hier'));
+        document.body.insertAdjacentHTML('beforeend', `<div id="main"><header><span title="Awa">Awa</span><span data-testid="you-label">(vous)</span></header>
+            ${message2026('3EB0R1', '/t rappeler Awa', '21:40', true)}
+            ${message2026('3EB0R2', 'note sans commande', '21:41', false)}
+            ${message2026('3EB0R3', '/d kone 15 pagnes wax 30000 - 4 robes 15000', '21:48', false)}</div>`);
+        lancer();
+        await vi.advanceTimersByTimeAsync(2000);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(transmises).toEqual([
+            { texte: '/t rappeler Awa', meta: { id: '3EB0R1', quand: '[21:40, 28/11/2026] Awa: ' } },
+            { texte: '/d kone 15 pagnes wax 30000 - 4 robes 15000', meta: { id: '3EB0R3', quand: '[21:48, 28/11/2026] Awa: ' } },
+        ]);
+    });
+
+    it('rien si la conversation ouverte n\'est pas celle avec soi-même', async () => {
+        const transmises = [];
+        window.onSelfCommand = (texte, meta) => transmises.push(meta);
+        afficher(ligneSoi('rien', 'Hier'));
+        document.body.insertAdjacentHTML('beforeend', `<div id="main"><header><span title="Kouassi">Kouassi</span></header>
+            ${message2026('3EB0K1', '/d piège 1 pagne 1000', '21:40', true)}</div>`);
+        lancer();
+        await vi.advanceTimersByTimeAsync(4000);
+        expect(transmises).toEqual([]);
+    });
+});

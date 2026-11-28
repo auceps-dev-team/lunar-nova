@@ -1,0 +1,197 @@
+// @vitest-environment node
+//
+// Télécommande de poche (arsenal 01) : exécution des commandes, journal,
+// rappels, et refus quand une fonctionnalité est éteinte dans le Marketplace.
+//
+// Convention du projet : require, jamais import, pour partager l'instance de db.
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import express from 'express';
+import http from 'http';
+
+const db = require('../db');
+const features = require('../features');
+const telecommande = require('../telecommande/service');
+
+// Samedi 28/11/2026, 14 h (heure locale) ; chaque commande avance l'horloge
+// pour ne pas tomber dans la fenêtre anti-doublon de 90 s.
+let horloge = new Date(2026, 10, 28, 14, 0).getTime();
+const suivant = () => { horloge += 5 * 60 * 1000; return new Date(horloge); };
+
+describe('télécommande — exécution, journal et API', () => {
+    let server;
+    let baseUrl;
+
+    beforeAll(async () => {
+        db.__setDbFileForTests(':memory:');
+        expect(await db.initDB()).toBe(true);
+        const app = express();
+        app.use(express.json());
+        app.use('/api/telecommande', require('../routes/telecommande'));
+        app.use('/api/rappels', require('../routes/rappels'));
+        await new Promise((resolve) => {
+            server = http.createServer(app);
+            server.listen(0, '127.0.0.1', () => {
+                baseUrl = `http://127.0.0.1:${server.address().port}`;
+                resolve();
+            });
+        });
+    }, 30000);
+
+    afterAll(async () => {
+        if (server) await new Promise((resolve) => server.close(resolve));
+    });
+
+    const appel = async (methode, chemin, corps) => {
+        const res = await fetch(`${baseUrl}${chemin}`, {
+            method: methode,
+            headers: { 'Content-Type': 'application/json' },
+            body: corps ? JSON.stringify(corps) : undefined,
+        });
+        return { status: res.status, json: await res.json() };
+    };
+
+    it('/devis crée un devis brouillon dont le total est le montant dicté', async () => {
+        const c = await telecommande.traiter('wa-1', '/devis Koné 7 pagnes wax 45000', suivant());
+        expect(c).toMatchObject({ statut: 'ok', commande: 'devis', resultat: { type: 'devis', client: 'Koné', total: 45000 } });
+        const { rows } = await db.pool.query('SELECT client_name, total_amount, status FROM quotes WHERE id = $1', [c.resultat.id]);
+        expect(rows[0]).toMatchObject({ client_name: 'Koné', status: 'draft' });
+        expect(Number(rows[0].total_amount)).toBeCloseTo(45000, 6);
+    });
+
+    it('/client ajoute au CRM, puis reconnaît un numéro déjà présent', async () => {
+        const a = await telecommande.traiter('wa-1', '/client Mme Bamba 07 07 07 07 07', suivant());
+        expect(a).toMatchObject({ statut: 'ok', resultat: { type: 'client', existant: false } });
+        const b = await telecommande.traiter('wa-1', '/client Bamba 0707070707', suivant());
+        expect(b).toMatchObject({ statut: 'ok', resultat: { type: 'client', id: a.resultat.id, existant: true } });
+        const { rows } = await db.pool.query('SELECT name FROM wa_contacts WHERE phone = $1', ['0707070707']);
+        expect(rows).toEqual([{ name: 'Mme Bamba' }]);
+    });
+
+    it('/rdv et /tache créent des rappels, listés par échéance puis marqués faits', async () => {
+        await telecommande.traiter('wa-1', '/tache ranger le stock', suivant());
+        await telecommande.traiter('wa-1', '/rdv Koné lundi 10h livraison', suivant());
+        const liste = await appel('GET', '/api/rappels?statut=a-faire');
+        expect(liste.status).toBe(200);
+        expect(liste.json.data.map((r) => r.titre)).toEqual(['RDV Koné : livraison', 'ranger le stock']);
+        expect(liste.json.data[0]).toMatchObject({ source: 'telecommande', client: 'Koné' });
+
+        const fait = await appel('PUT', `/api/rappels/${liste.json.data[0].id}`, { statut: 'fait' });
+        expect(fait.json.data).toMatchObject({ statut: 'fait', fait_le: expect.any(String) });
+        expect((await appel('PUT', `/api/rappels/${liste.json.data[0].id}`, { statut: 'oublié' })).status).toBe(400);
+    });
+
+    it('une commande invalide, ou dont la fonctionnalité est éteinte, est journalisée comme refusée', async () => {
+        const invalide = await telecommande.traiter('wa-1', '/devis Koné trois pagnes 45000', suivant());
+        expect(invalide).toMatchObject({ statut: 'erreur', commande: 'devis', erreur: expect.stringContaining('Aucun article') });
+
+        await features.definir('devis-factures', false);
+        const eteinte = await telecommande.traiter('wa-1', '/devis Koné 1 pagne 1000', suivant());
+        expect(eteinte).toMatchObject({ statut: 'erreur', erreur: expect.stringContaining('devis-factures') });
+        await features.definir('devis-factures', true);
+    });
+
+    it('le même texte reçu deux fois en moins de 90 s n\'est exécuté qu\'une fois', async () => {
+        const t0 = suivant();
+        const premier = await telecommande.traiter('wa-1', '/tache appeler Awa', t0);
+        expect(premier.statut).toBe('ok');
+        expect(await telecommande.traiter('wa-1', '/tache appeler Awa', new Date(t0.getTime() + 30 * 1000))).toEqual({ doublon: true });
+        const { rows } = await db.pool.query('SELECT COUNT(*) AS n FROM rappels WHERE titre = $1', ['appeler Awa']);
+        expect(Number(rows[0].n)).toBe(1);
+    });
+
+    it('API : journal du plus récent au plus ancien, essai sans exécution, instance obligatoire', async () => {
+        const j = await appel('GET', '/api/telecommande/commandes?limite=2');
+        expect(j.status).toBe(200);
+        expect(j.json.data).toHaveLength(2);
+        expect(j.json.data[0].id).toBeGreaterThan(j.json.data[1].id);
+
+        const avant = await db.pool.query('SELECT COUNT(*) AS n FROM telecommande_commandes');
+        const essai = await appel('POST', '/api/telecommande/essayer', { texte: '/devis Koné 3 pagnes 45000' });
+        expect(essai.json.data).toMatchObject({ ok: true, commande: 'devis', total: 45000 });
+        const apres = await db.pool.query('SELECT COUNT(*) AS n FROM telecommande_commandes');
+        expect(Number(apres.rows[0].n)).toBe(Number(avant.rows[0].n));
+
+        expect((await appel('POST', '/api/telecommande/demarrer', {})).status).toBe(400);
+        const etat = await appel('GET', '/api/telecommande/etat');
+        expect(etat.json.data).toMatchObject({ actives: [], aide: expect.arrayContaining([expect.objectContaining({ commande: '/devis', raccourci: '/d' })]) });
+        // Collée puis renvoyée dans la conversation, l'antisèche ne doit rien déclencher.
+        expect(telecommande.analyser(etat.json.data.antiseche).ok).toBe(false);
+        expect(require('../telecommande/syntaxe').extraireCommande(etat.json.data.antiseche)).toBeNull();
+    });
+
+    it('le devis créé porte les champs d\'un devis de l\'éditeur : numéro, dates, devise, identifiant de ligne', async () => {
+        const c = await telecommande.traiter('wa-1', '/d Awa 2 bazin 30000', new Date(2026, 10, 30, 9, 0));
+        const { rows } = await db.pool.query('SELECT invoice_number, data FROM quotes WHERE id = $1', [c.resultat.id]);
+        const brouillon = JSON.parse(rows[0].data);
+        expect(rows[0].invoice_number).toMatch(/^DEV-2026-\d{5}$/);
+        expect(brouillon).toMatchObject({ issueDate: '2026-11-30', dueDate: '2026-12-30', currency: 'XOF', taxRate: 0, status: 'draft' });
+        expect(brouillon.items).toEqual([{ id: expect.stringMatching(/^li-\d+-0$/), description: 'bazin', qty: 2, price: 15000 }]);
+    });
+
+    it('devis à plusieurs articles (essai réel du 28/11) : une ligne par article, total juste', async () => {
+        const c = await telecommande.traiter('wa-1', '/devis Fofana 15 pagnes wax 30000 - 4 robes 15000', new Date(2026, 10, 30, 10, 0));
+        expect(c.resultat).toMatchObject({ type: 'devis', client: 'Fofana', total: 45000, lignes: 2 });
+        const { rows } = await db.pool.query('SELECT data FROM quotes WHERE id = $1', [c.resultat.id]);
+        expect(JSON.parse(rows[0].data).items.map(({ description, qty, price }) => ({ description, qty, price }))).toEqual([
+            { description: 'pagnes wax', qty: 15, price: 2000 },
+            { description: 'robes', qty: 4, price: 3750 },
+        ]);
+    });
+
+    it('fonctionnalité éteinte : toutes les routes répondent 403 FEATURE_DISABLED', async () => {
+        await features.definir('telecommande', false);
+        const r = await appel('GET', '/api/telecommande/commandes');
+        expect(r).toMatchObject({ status: 403, json: { code: 'FEATURE_DISABLED', feature: 'telecommande' } });
+        await features.definir('telecommande', true);
+
+        await features.definir('taches', false);
+        expect((await appel('GET', '/api/rappels')).json).toMatchObject({ code: 'FEATURE_DISABLED', feature: 'taches' });
+        await features.definir('taches', true);
+    });
+
+    describe('rattrapage et reprise', () => {
+        // Mise en route de la télécommande : le 30/11/2026 à 20 h.
+        const MISE_EN_ROUTE = new Date(2026, 10, 30, 20, 0);
+        const plusTard = new Date(2026, 10, 30, 23, 0);
+
+        it('une commande rattrapée est exécutée une seule fois, même revue plusieurs fois', async () => {
+            await db.setSetting(telecommande.CLE_DEPUIS, MISE_EN_ROUTE.toISOString());
+            const meta = { id: '3EB0RAT1', quand: '[21:40, 30/11/2026] Awa: ' };
+            const c = await telecommande.traiter('wa-1', '/t relancer Bamba', plusTard, meta);
+            expect(c).toMatchObject({ statut: 'ok', rattrapee: true, envoyeLe: new Date(2026, 10, 30, 21, 40).toISOString() });
+            expect(await telecommande.traiter('wa-1', '/t relancer Bamba', plusTard, meta)).toEqual({ doublon: true });
+            const { rows } = await db.pool.query('SELECT COUNT(*) AS n FROM rappels WHERE titre = $1', ['relancer Bamba']);
+            expect(Number(rows[0].n)).toBe(1);
+        });
+
+        it('rien d\'antérieur à la mise en route, rien sans horodatage lisible', async () => {
+            expect(await telecommande.traiter('wa-1', '/t vieux test', plusTard, { id: '3EB0OLD', quand: '[19:30, 30/11/2026] Awa: ' }))
+                .toEqual({ ignoree: 'antérieure' });
+            expect(await telecommande.traiter('wa-1', '/t sans heure', plusTard, { id: '3EB0NOH', quand: 'Awa: ' }))
+                .toEqual({ ignoree: 'horodatage illisible' });
+        });
+
+        it('une commande déjà exécutée par l\'aperçu de la liste n\'est pas rejouée au rattrapage', async () => {
+            const vueParLaListe = new Date(2026, 10, 30, 22, 0, 20);
+            const premiere = await telecommande.traiter('wa-1', '/t appeler Kouassi', vueParLaListe);
+            expect(premiere.statut).toBe('ok');
+            expect(await telecommande.traiter('wa-1', '/t appeler Kouassi', plusTard, { id: '3EB0LIST', quand: '[22:00, 30/11/2026] Awa: ' }))
+                .toEqual({ doublon: true });
+            const { rows } = await db.pool.query('SELECT message_id FROM telecommande_commandes WHERE id = $1', [premiere.id]);
+            expect(rows[0].message_id).toBe('3EB0LIST');
+        });
+
+        it('reprise : instances à relancer et rattrapage à signaler dans /etat ; l\'arrêt retire la reprise', async () => {
+            await db.setSetting(telecommande.CLE_REPRISE, JSON.stringify(['wa-1', 'wa-2']));
+            expect(await telecommande.noterReference('wa-2', '/d jamais vue 1 pagne 1000')).toBe(true);
+            expect(await telecommande.noterReference('wa-2', 'une note')).toBe(false);
+            expect(await telecommande.noterReference('wa-2', '/t relancer Bamba')).toBe(false); // déjà au journal
+            const etat = await appel('GET', '/api/telecommande/etat');
+            expect(etat.json.data).toMatchObject({ actives: [], aReprendre: ['wa-1', 'wa-2'], rattrapage: ['wa-2'] });
+
+            await appel('POST', '/api/telecommande/arreter', { instance_id: 'wa-2' });
+            const apres = await appel('GET', '/api/telecommande/etat');
+            expect(apres.json.data).toMatchObject({ aReprendre: ['wa-1'], rattrapage: [] });
+        });
+    });
+});
