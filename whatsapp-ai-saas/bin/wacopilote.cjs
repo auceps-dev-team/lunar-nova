@@ -18,20 +18,50 @@ dotenv.config({ quiet: true });
 
 const pkg = require('../package.json');
 const { terminerCommande } = require('./lib/helpers.cjs');
+const { fonctionnalites } = require('../backend/featuresCatalogue');
 
+// Commandes (constat R10 de l’audit du 29/09/2026). Marketplace (ticket #30,
+// PR 3) : le module d'une commande n'est chargé qu'après le contrôle de sa
+// fonctionnalité, après l'amorçage de l'environnement ci-dessus. Une
+// fonctionnalité éteinte ne charge donc aucun code (règle 5.2 de l'étude).
+const COMMANDES = {
+    'list-agents': () => require('./commands/agents.cjs').handleListAgents,
+    'list': () => require('./commands/agents.cjs').handleListAgents,
+    'run': () => require('./commands/agents.cjs').handleRun,
+    'chat': () => require('./commands/agents.cjs').handleRun,
+    'status': () => require('./commands/status.cjs').handleStatus,
+    'pipeline': () => require('./commands/pipeline.cjs').handlePipeline,
+    'prospect': () => require('./commands/prospect.cjs').handleProspect,
+    'documents': () => require('./commands/documents.cjs').handleDocuments,
+    'quotes': () => require('./commands/quotes.cjs').handleQuotes,
+    'instances': () => require('./commands/instances.cjs').handleInstances,
+    'contacts': () => require('./commands/contacts.cjs').handleContacts,
+    'segments': () => require('./commands/segments.cjs').handleSegments,
+};
 
-// Commandes (constat R10 de l’audit du 29/09/2026). Chargées ici, après
-// l’amorçage de l’environnement ci-dessus : l’ordre de chargement des modules
-// du backend est celui d’avant le découpage.
-const { handleListAgents, handleRun } = require('./commands/agents.cjs');
-const { handleStatus } = require('./commands/status.cjs');
-const { handleProspect } = require('./commands/prospect.cjs');
-const { handlePipeline } = require('./commands/pipeline.cjs');
-const { handleDocuments } = require('./commands/documents.cjs');
-const { handleQuotes } = require('./commands/quotes.cjs');
-const { handleInstances } = require('./commands/instances.cjs');
-const { handleContacts } = require('./commands/contacts.cjs');
-const { handleSegments } = require('./commands/segments.cjs');
+// Fonctionnalité de chaque commande, lue dans le catalogue
+// (featuresCatalogue.test.js vérifie que chaque commande y figure).
+const FONCTIONNALITE_DE_LA_COMMANDE = new Map(fonctionnalites.flatMap((f) => f.surfaces.cli.map((c) => [c, f])));
+
+// Valeur de retour de main() quand le serveur MCP tourne : le processus vit
+// tant que le client reste connecté, il ne faut pas le terminer.
+const SERVEUR_DEMARRE = Symbol('serveur MCP démarré');
+
+/**
+ * Commande d'une fonctionnalité éteinte : message sur stderr (JSON avec
+ * --json, comme les autres erreurs du CLI), code de sortie 1.
+ */
+function refuserCommande(command, feature, json) {
+    const message = feature === 'mcp-externe'
+        ? 'La fonctionnalité « mcp-externe » est désactivée : le serveur MCP de WaCopilote ne démarre pas.'
+        : `La fonctionnalité « ${feature} » est désactivée : la commande « ${command} » n'est pas disponible.`;
+    if (json) {
+        console.error(JSON.stringify({ success: false, error: message, code: 'FEATURE_DISABLED', feature, command }, null, 2));
+    } else {
+        console.error(`\x1b[31m${message}\x1b[0m\nElle s'active depuis l'application WaCopilote.`);
+    }
+    return 1;
+}
 
 /**
  * Affiche l'aide et la documentation de la CLI.
@@ -114,70 +144,32 @@ async function main() {
         return;
     }
 
-    if (command === 'list-agents' || command === 'list') {
-        await handleListAgents(rawArgs.slice(1));
-        return;
+    if (!Object.hasOwn(COMMANDES, command) && command !== 'mcp') {
+        console.error(`\x1b[31mCommande inconnue : '${command}'. Tapez 'wacopilote help' pour voir la liste des commandes.\x1b[0m`);
+        process.exit(1);
     }
 
-    if (command === 'run' || command === 'chat') {
-        await handleRun(rawArgs.slice(1));
-        return;
-    }
-
-    if (command === 'status') {
-        await handleStatus(rawArgs.slice(1));
-        return;
+    // Contrôle de la fonctionnalité, relu dans la base à chaque commande. Le
+    // noyau n'en a pas besoin. Une commande hors catalogue est refusée.
+    const fonctionnalite = FONCTIONNALITE_DE_LA_COMMANDE.get(command);
+    if (!fonctionnalite) return refuserCommande(command, 'inconnue', rawArgs.includes('--json'));
+    if (!fonctionnalite.noyau && !(await require('../backend/features').estActive(fonctionnalite.id))) {
+        return refuserCommande(command, fonctionnalite.id, rawArgs.includes('--json'));
     }
 
     if (command === 'mcp') {
         // Lance le serveur MCP sur stdio
         const { startMcpServer } = require('../backend/mcp/wacopiloteMcpServer');
         await startMcpServer();
-        return;
+        return SERVEUR_DEMARRE;
     }
 
-    if (command === 'pipeline') {
-        await handlePipeline(rawArgs.slice(1));
-        return;
-    }
-
-    if (command === 'prospect') {
-        await handleProspect(rawArgs.slice(1));
-        return;
-    }
-
-    if (command === 'documents') {
-        await handleDocuments(rawArgs.slice(1));
-        return;
-    }
-
-    if (command === 'quotes') {
-        await handleQuotes(rawArgs.slice(1));
-        return;
-    }
-
-    if (command === 'instances') {
-        await handleInstances(rawArgs.slice(1));
-        return;
-    }
-
-    if (command === 'contacts') {
-        await handleContacts(rawArgs.slice(1));
-        return;
-    }
-
-    if (command === 'segments') {
-        await handleSegments(rawArgs.slice(1));
-        return;
-    }
-
-    console.error(`\x1b[31mCommande inconnue : '${command}'. Tapez 'wacopilote help' pour voir la liste des commandes.\x1b[0m`);
-    process.exit(1);
+    await COMMANDES[command]()(rawArgs.slice(1));
 }
 
 // Sortie naturelle, stdout vidé : voir terminerCommande (lib/helpers.cjs).
-main().then(() => {
-    if (process.argv[2] !== 'mcp') terminerCommande(0);
+main().then((code) => {
+    if (code !== SERVEUR_DEMARRE) terminerCommande(code || 0);
 }).catch((err) => {
     console.error(`\x1b[31mErreur inattendue : ${err.message}\x1b[0m`);
     terminerCommande(1);
