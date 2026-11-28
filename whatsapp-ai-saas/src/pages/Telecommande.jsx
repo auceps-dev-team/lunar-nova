@@ -144,6 +144,7 @@ const Telecommande = ({ activeId }) => {
                 ) : (
                     <p className="text-sm text-gray-600 dark:text-gray-300">{t('tlcAucuneInstance')}</p>
                 )}
+                {activeId && <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">{t('tlcRepriseInfo')}</p>}
                 {erreur && <p role="alert" className="mt-3 text-sm text-red-600">{erreur}</p>}
             </Carte>
 

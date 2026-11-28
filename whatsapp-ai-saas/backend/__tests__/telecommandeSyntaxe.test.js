@@ -11,21 +11,48 @@ const local = (iso) => {
 };
 
 describe('télécommande — /devis', () => {
-    it('client, quantité, article de plusieurs mots, montant total → prix unitaire', () => {
+    it('un article : client, quantité, article de plusieurs mots, montant → prix unitaire', () => {
         const r = analyser('/devis Koné 3 pagnes wax 45000', MAINTENANT);
-        expect(r).toEqual({ ok: true, commande: 'devis', client: 'Koné', ligne: { description: 'pagnes wax', qty: 3, price: 15000 }, total: 45000 });
+        expect(r).toEqual({ ok: true, commande: 'devis', client: 'Koné', lignes: [{ description: 'pagnes wax', qty: 3, price: 15000 }], total: 45000 });
     });
 
-    it('client entre guillemets, montant écrit 45.000, 45k ou 45000f', () => {
-        expect(analyser('/devis "Mme Bamba" 2 bazin riche 30.000', MAINTENANT)).toMatchObject({ client: 'Mme Bamba', ligne: { description: 'bazin riche', qty: 2, price: 15000 }, total: 30000 });
+    // Essai réel du 28/11/2026 : ce texte donnait UN article « pagnes wax 30000 - 4 robes » à 15 000 FCFA.
+    const DEUX_ARTICLES = [
+        { description: 'pagnes wax', qty: 15, price: 2000 },
+        { description: 'robes', qty: 4, price: 3750 },
+    ];
+
+    it('plusieurs articles séparés par « - », « ; », « + » ou un retour à la ligne', () => {
+        for (const texte of [
+            '/devis kone 15 pagnes wax 30000 - 4 robes 15000',
+            '/devis kone 15 pagnes wax 30000; 4 robes 15000',
+            '/devis kone 15 pagnes wax 30000 + 4 robes 15000',
+            '/devis kone\n15 pagnes wax 30000\n4 robes 15000',
+        ]) {
+            expect(analyser(texte, MAINTENANT), texte).toEqual({ ok: true, commande: 'devis', client: 'kone', lignes: DEUX_ARTICLES, total: 45000 });
+        }
+    });
+
+    it('plusieurs articles sans séparateur, comme dans l\'aperçu de la liste (retours à la ligne aplatis)', () => {
+        expect(analyser('/devis kone 15 pagnes wax 30000 4 robes 15000', MAINTENANT)).toMatchObject({ lignes: DEUX_ARTICLES, total: 45000 });
+    });
+
+    it('client de plusieurs mots sans guillemets, petit nombre dans un article, montants 30.000, 45k ou 45000fcfa', () => {
+        expect(analyser('/devis Mme Bamba 2 bazin riche 30.000', MAINTENANT)).toMatchObject({ client: 'Mme Bamba', lignes: [{ description: 'bazin riche', qty: 2, price: 15000 }] });
+        expect(analyser('/devis "Mme Bamba" 2 bazin 30000', MAINTENANT)).toMatchObject({ client: 'Mme Bamba' });
+        expect(analyser('/devis Koné 3 pagnes 6 yards 45000', MAINTENANT)).toMatchObject({ lignes: [{ description: 'pagnes 6 yards', qty: 3, price: 15000 }] });
         expect(analyser('/devis Koné 1 pagne 45k', MAINTENANT)).toMatchObject({ total: 45000 });
         expect(analyser('/devis Koné 1 pagne 45000fcfa', MAINTENANT)).toMatchObject({ total: 45000 });
     });
 
-    it('erreurs lisibles : quantité, montant ou article manquants', () => {
-        expect(analyser('/devis Koné trois pagnes 45000', MAINTENANT)).toMatchObject({ ok: false, commande: 'devis', erreur: expect.stringContaining('Quantité') });
-        expect(analyser('/devis Koné 3 pagnes wax', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('Montant') });
+    it('erreurs lisibles plutôt qu\'un devis deviné', () => {
+        expect(analyser('/devis Koné trois pagnes 45000', MAINTENANT)).toMatchObject({ ok: false, commande: 'devis', erreur: expect.stringContaining('Aucun article') });
+        expect(analyser('/devis Koné 3 pagnes wax', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('Montant introuvable') });
         expect(analyser('/devis Koné 3 45000', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('Syntaxe') });
+        // Un montant au milieu d'un article : refusé, avec l'exemple.
+        expect(analyser('/devis Koné 3 pagnes 30000 rouges 45000', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('ressemble à un montant') });
+        // Deuxième article sans montant.
+        expect(analyser('/devis Koné 3 pagnes 45000 - 2 robes', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('Montant introuvable pour « 2 robes »') });
     });
 });
 
@@ -91,5 +118,21 @@ describe('télécommande — généralités', () => {
         expect(analyser('/t ranger', MAINTENANT)).toMatchObject({ ok: true, commande: 'tache' });
         expect(analyser('/?', MAINTENANT)).toEqual({ ok: true, commande: 'aide' });
         expect(analyser('/x', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('inconnue') });
+    });
+});
+
+describe('télécommande — horodatage des messages (data-pre-plain-text)', () => {
+    const { lireHorodatage } = require('../telecommande/syntaxe');
+    it('format mesuré en français, et format américain avec AM/PM', () => {
+        expect(local(lireHorodatage('[21:48, 28/11/2026] Awa : '))).toBe('28/11/2026 21:48');
+        expect(local(lireHorodatage('[9:48 PM, 11/28/2026] Awa: '))).toBe('28/11/2026 21:48');
+        expect(local(lireHorodatage('[12:05 AM, 11/29/2026] Awa: '))).toBe('29/11/2026 0:05');
+        expect(local(lireHorodatage('[08:10, 3/12/26] Awa: '))).toBe('3/12/2026 8:10');
+    });
+    it('rien d\'inventé : forme inconnue ou date impossible → null', () => {
+        expect(lireHorodatage('Awa: bonjour')).toBeNull();
+        expect(lireHorodatage('[25:10, 28/11/2026] Awa: ')).toBeNull();
+        expect(lireHorodatage('[10:10, 31/02/2026] Awa: ')).toBeNull();
+        expect(lireHorodatage(null)).toBeNull();
     });
 });

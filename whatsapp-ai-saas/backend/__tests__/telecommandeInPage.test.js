@@ -96,4 +96,55 @@ describe('télécommande — relevé dans la page', () => {
         lancer();
         expect(window.__tlc_poller).toBe(premier);
     });
+
+    it('référence au démarrage : le dernier message est signalé au backend, sans être exécuté', () => {
+        const references = [];
+        window.onSelfBaseline = (texte) => references.push(texte);
+        afficher(ligneSoi('/devis Ancien 1 pagne 1000', 'Hier'));
+        lancer();
+        expect(references).toEqual(['/devis Ancien 1 pagne 1000']);
+        expect(recues).toEqual([]);
+        delete window.onSelfBaseline;
+    });
+});
+
+// Conversation avec soi-même OUVERTE : structure mesurée le 28/11/2026
+// (en-tête avec you-label, messages div[role=row] > div[data-id] sans préfixe).
+const message2026 = (id, texte, heure, pointe) => `
+    <div role="row"><div data-id="${id}" data-testid="conv-msg-${id}"><div data-virtualized="false">
+      ${pointe ? '<span data-testid="tail-out" data-icon="tail-out"></span>' : ''}
+      <div data-testid="msg-container">
+        <div class="copyable-text" data-pre-plain-text="[${heure}, 28/11/2026] Awa: "><span class="selectable-text copyable-text">${texte}</span></div>
+        <div data-testid="msg-meta"><span>${heure}</span><span><svg><title>wds-ic-read</title></svg></span></div>
+      </div>
+    </div></div></div>`;
+
+describe('télécommande — rattrapage dans la conversation ouverte', () => {
+    it('conversation avec soi-même ouverte : chaque commande affichée est transmise une fois, avec identifiant et horodatage', async () => {
+        const transmises = [];
+        window.onSelfCommand = (texte, meta) => transmises.push({ texte, meta });
+        afficher(ligneSoi('rien', 'Hier'));
+        document.body.insertAdjacentHTML('beforeend', `<div id="main"><header><span title="Awa">Awa</span><span data-testid="you-label">(vous)</span></header>
+            ${message2026('3EB0R1', '/t rappeler Awa', '21:40', true)}
+            ${message2026('3EB0R2', 'note sans commande', '21:41', false)}
+            ${message2026('3EB0R3', '/d kone 15 pagnes wax 30000 - 4 robes 15000', '21:48', false)}</div>`);
+        lancer();
+        await vi.advanceTimersByTimeAsync(2000);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(transmises).toEqual([
+            { texte: '/t rappeler Awa', meta: { id: '3EB0R1', quand: '[21:40, 28/11/2026] Awa: ' } },
+            { texte: '/d kone 15 pagnes wax 30000 - 4 robes 15000', meta: { id: '3EB0R3', quand: '[21:48, 28/11/2026] Awa: ' } },
+        ]);
+    });
+
+    it('rien si la conversation ouverte n\'est pas celle avec soi-même', async () => {
+        const transmises = [];
+        window.onSelfCommand = (texte, meta) => transmises.push(meta);
+        afficher(ligneSoi('rien', 'Hier'));
+        document.body.insertAdjacentHTML('beforeend', `<div id="main"><header><span title="Kouassi">Kouassi</span></header>
+            ${message2026('3EB0K1', '/d piège 1 pagne 1000', '21:40', true)}</div>`);
+        lancer();
+        await vi.advanceTimersByTimeAsync(4000);
+        expect(transmises).toEqual([]);
+    });
 });

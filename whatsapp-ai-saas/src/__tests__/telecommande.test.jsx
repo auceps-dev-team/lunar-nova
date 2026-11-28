@@ -17,8 +17,10 @@ const t = (cle, p) => (p ? `${cle}:${JSON.stringify(p)}` : cle);
 
 describe('télécommande — messages et nouvelles commandes', () => {
     it('messageCommande : devis, client, rappel, aide, erreur', () => {
-        expect(messageCommande({ statut: 'ok', resultat: { type: 'devis', id: 7, total: 45000 } }, t, 'fr'))
-            .toBe(`tlcResultatDevis:${JSON.stringify({ id: 7, total: (45000).toLocaleString('fr') })}`);
+        expect(messageCommande({ statut: 'ok', resultat: { type: 'devis', id: 7, total: 45000, lignes: 2 } }, t, 'fr'))
+            .toBe(`tlcResultatDevis:${JSON.stringify({ id: 7, total: (45000).toLocaleString('fr'), lignes: 2 })}`);
+        expect(messageCommande({ statut: 'ok', rattrapee: true, resultat: { type: 'client', existant: false } }, t, 'fr'))
+            .toBe('tlcResultatClient tlcRattrapee');
         expect(messageCommande({ statut: 'ok', resultat: { type: 'client', existant: true } }, t, 'fr')).toBe('tlcResultatClientExistant');
         expect(messageCommande({ statut: 'ok', resultat: { type: 'rappel', echeance: null } }, t, 'fr')).toBe('tlcResultatRappel:{"date":"tlcSansDate"}');
         expect(messageCommande({ statut: 'ok', resultat: { type: 'aide' } }, t, 'fr')).toBe('tlcResultatAide');

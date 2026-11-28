@@ -56,18 +56,51 @@ function telecommandeInPage(sel) {
         return m ? m[1].trim() : null;
     };
 
+    // Rattrapage : quand l'utilisateur ouvre lui-même sa conversation avec
+    // lui-même, chaque message-commande affiché est transmis avec son
+    // identifiant et son horodatage. Le backend n'exécute que ce qu'il ne
+    // connaît pas, et rien d'antérieur à la mise en route de la télécommande.
+    // Couvre les commandes envoyées pendant un arrêt, et les rafales que
+    // l'aperçu de la liste, qui ne montre que le dernier message, ne voit pas.
+    const transmis = new Set();
+    const rattraper = () => {
+        const panneau = sel.first(document, 'copilotMainPanel');
+        if (!panneau || !sel.first(panneau, 'selfChatHeader') || !sel.S.messageRow) return;
+        for (const ligne of panneau.querySelectorAll(sel.S.messageRow)) {
+            const porteur = ligne.querySelector('[data-id]');
+            const id = porteur && porteur.getAttribute('data-id');
+            if (!id || transmis.has(id) || sel.sens(ligne) !== 'out') continue;
+            const pre = ligne.querySelector(sel.S.prePlainText);
+            const corps = sel.first(ligne, 'copilotMessageText');
+            if (!pre || !corps) continue;
+            transmis.add(id);
+            // innerText garde les retours à la ligne d'un devis sur plusieurs lignes.
+            const cmd = commande(corps.innerText || corps.textContent || '');
+            if (cmd && typeof window.onSelfCommand === 'function') {
+                window.onSelfCommand(cmd, { id, quand: pre.getAttribute('data-pre-plain-text') });
+            }
+        }
+    };
+
     // Référence au démarrage : la dernière commande déjà présente n'est pas
-    // rejouée. Si la ligne n'est pas encore affichée (liste virtualisée), la
-    // première apparition n'est exécutée que si son heure est récente : un
-    // nouveau message fait remonter la ligne en tête de liste.
+    // rejouée, mais elle est signalée au backend, qui prévient l'utilisateur si
+    // elle n'est pas au journal (arrivée pendant un arrêt). Si la ligne n'est
+    // pas encore affichée (liste virtualisée), la première apparition n'est
+    // exécutée que si son heure est récente : un nouveau message fait remonter
+    // la ligne en tête de liste.
     let dernier = lire();
+    if (dernier && typeof window.onSelfBaseline === 'function') window.onSelfBaseline(dernier.texte);
     window.__tlc_poller = setInterval(() => {
+        rattraper();
         const etat = lire();
         if (!etat) return;
         if (dernier && etat.texte === dernier.texte && etat.heure === dernier.heure) return;
         const premiereApparition = !dernier;
         dernier = etat;
-        if (premiereApparition && !recente(etat.heure)) return;
+        if (premiereApparition && !recente(etat.heure)) {
+            if (typeof window.onSelfBaseline === 'function') window.onSelfBaseline(etat.texte);
+            return;
+        }
         const cmd = commande(etat.texte);
         if (cmd && typeof window.onSelfCommand === 'function') window.onSelfCommand(cmd);
     }, 2000);

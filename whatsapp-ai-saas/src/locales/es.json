@@ -924,7 +924,7 @@
   "tlcJournalVide": "Todavía no se ha recibido ningún comando.",
   "tlcOk": "Ejecutado",
   "tlcErreur": "Rechazado",
-  "tlcResultatDevis": "Presupuesto n.º {{id}} creado ({{total}} FCFA)",
+  "tlcResultatDevis": "Presupuesto n.º {{id}} creado: {{lignes}} artículo(s), {{total}} FCFA",
   "tlcResultatClient": "Cliente añadido al CRM",
   "tlcResultatClientExistant": "Este número ya está en el CRM",
   "tlcResultatRappel": "Recordatorio creado para el {{date}}",
@@ -940,5 +940,8 @@
   "tlcAntisecheEtape2": "Péguelo en su chat de WhatsApp consigo mismo y envíelo.",
   "tlcAntisecheEtape3": "En su teléfono, fije este mensaje: los comandos quedan a la vista.",
   "tlcCopier": "Copiar la chuleta",
-  "tlcCopie": "Chuleta copiada: péguela en su chat consigo mismo."
+  "tlcCopie": "Chuleta copiada: péguela en su chat consigo mismo.",
+  "tlcRattrapage": "Puede haber llegado un comando mientras WaCopilote estaba cerrado. Abra su chat consigo mismo para recuperarlo.",
+  "tlcRattrapee": "(recuperado)",
+  "tlcRepriseInfo": "La escucha se reanuda sola en el próximo inicio. Para ejecutar los comandos enviados durante una parada, abra su chat consigo mismo."
 }

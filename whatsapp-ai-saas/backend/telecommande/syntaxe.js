@@ -132,23 +132,70 @@ function exiger(condition, message) {
     if (!condition) throw new ErreurSyntaxe(message);
 }
 
+const SEPARATEURS = new Set([';', '-', '–', '—', '+']);
+const estSeparateur = (mot) => SEPARATEURS.has(mot);
+// Un montant en FCFA : 100 ou plus, ou suffixé (45k, 500f). Un nombre plus
+// petit dans un article (« 6 yards ») en fait partie.
+const estMontant = (mot) => {
+    const v = lireMontant(mot);
+    return v !== null && (v >= 100 || /[kf]|cfa$/i.test(mot)) ? v : null;
+};
+// Une ligne commence par une quantité suivie d'un mot qui n'est pas un montant.
+const debutDeLigne = (mots, i) => lireQuantite(mots[i] || '') !== null && i + 1 < mots.length
+    && !estSeparateur(mots[i + 1]) && estMontant(mots[i + 1]) === null;
+
+const EXEMPLE_DEVIS = 'Exemple : /devis Koné 15 pagnes wax 30000 - 4 robes 15000';
+
+/**
+ * Lignes d'un devis : <quantité> <article…> <montant de la ligne>, répétées.
+ * Les séparateurs (- ; + retour à la ligne) sont facultatifs : l'aperçu de
+ * WhatsApp remplace les retours à la ligne par des espaces. Une ligne se
+ * termine sur un montant suivi de la fin, d'un séparateur ou d'une nouvelle
+ * ligne. Retour d'essai du 28/11/2026 : « 15 pagnes wax 30000 - 4 robes 15000 »
+ * donnait UN article « pagnes wax 30000 - 4 robes » à 15 000 FCFA, sans erreur.
+ */
+function lireLignes(mots) {
+    const lignes = [];
+    let i = 0;
+    while (i < mots.length) {
+        if (estSeparateur(mots[i])) { i++; continue; }
+        const qte = lireQuantite(mots[i]);
+        exiger(qte && qte > 0, `Quantité attendue au début de l'article ${lignes.length + 1}, trouvé « ${mots[i]} ». ${EXEMPLE_DEVIS}`);
+        i++;
+        const article = [];
+        let montant = null;
+        while (i < mots.length && !estSeparateur(mots[i])) {
+            const v = estMontant(mots[i]);
+            const fin = i + 1 >= mots.length || estSeparateur(mots[i + 1]) || debutDeLigne(mots, i + 1);
+            if (v !== null && article.length && fin) { montant = v; i++; break; }
+            article.push(mots[i]);
+            i++;
+        }
+        exiger(article.length, `Article manquant après la quantité ${qte}. ${EXEMPLE_DEVIS}`);
+        exiger(montant, `Montant introuvable pour « ${qte} ${article.join(' ')} » : terminez chaque article par son montant. ${EXEMPLE_DEVIS}`);
+        // Un montant resté dans le nom de l'article : deux articles collés,
+        // ou un montant mal placé. On refuse plutôt que de deviner.
+        const suspect = article.find((m) => estMontant(m) !== null);
+        exiger(!suspect, `« ${suspect} » ressemble à un montant au milieu de l'article « ${article.join(' ')} ». Séparez les articles par « - ». ${EXEMPLE_DEVIS}`);
+        // Prix unitaire non arrondi : le total de la ligne reste le montant dicté.
+        lignes.push({ description: article.join(' '), qty: qte, price: montant / qte });
+    }
+    return lignes;
+}
+
 const ANALYSEURS = {
     devis(mots) {
-        exiger(mots.length >= 4, 'Syntaxe : /devis <client> <quantité> <article> <montant total>. Exemple : /devis Koné 3 pagnes wax 45000');
-        const [client, motQuantite, ...reste] = mots;
-        const quantite = lireQuantite(motQuantite);
-        exiger(quantite && quantite > 0, `Quantité introuvable après le client : « ${motQuantite} » n'est pas un nombre entier.`);
-        const montant = lireMontant(reste[reste.length - 1]);
-        exiger(montant && montant > 0, `Montant total introuvable en fin de commande : « ${reste[reste.length - 1]} ».`);
-        const article = reste.slice(0, -1).join(' ');
-        exiger(article, 'Article manquant entre la quantité et le montant.');
-        return {
-            commande: 'devis',
-            client,
-            // Prix unitaire non arrondi : le total du devis reste le montant dicté.
-            ligne: { description: article, qty: quantite, price: montant / quantite },
-            total: montant,
-        };
+        exiger(mots.length >= 4, `Syntaxe : /devis <client> <quantité> <article> <montant>, articles répétés au besoin. ${EXEMPLE_DEVIS}`);
+        // Le client s'arrête au premier début de ligne : « Mme Bamba 2 bazin 30000 ».
+        let debut = 1;
+        while (debut < mots.length && !debutDeLigne(mots, debut)) debut++;
+        exiger(debut < mots.length, `Aucun article trouvé : il faut une quantité, un article et un montant. ${EXEMPLE_DEVIS}`);
+        // Sans les séparateurs : « /devis kone⏎15 pagnes… » donne « kone ; 15 … ».
+        const client = mots.slice(0, debut).filter((m) => !estSeparateur(m)).join(' ');
+        exiger(client, `Client manquant avant le premier article. ${EXEMPLE_DEVIS}`);
+        const lignes = lireLignes(mots.slice(debut));
+        const total = lignes.reduce((s, l) => s + l.qty * l.price, 0);
+        return { commande: 'devis', client, lignes, total: Math.round(total * 100) / 100 };
     },
 
     client(mots) {
@@ -207,8 +254,11 @@ function analyser(texte, maintenant = new Date()) {
     if (!COMMANDES.includes(nom)) {
         return { ok: false, erreur: `Commande inconnue : /${m[1]}. Commandes : ${COMMANDES.map((c) => '/' + c).join(', ')}.` };
     }
+    // Devis : retours à la ligne, « ; » et « + » isolés deviennent des
+    // séparateurs d'articles (un « + » suivi d'un chiffre reste un indicatif).
+    const args = nom === 'devis' ? m[2].replace(/\r?\n|;|\+(?!\d)/g, ' ; ') : m[2];
     try {
-        return { ok: true, ...ANALYSEURS[nom](decouper(m[2]), maintenant) };
+        return { ok: true, ...ANALYSEURS[nom](decouper(args), maintenant) };
     } catch (e) {
         if (e instanceof ErreurSyntaxe) return { ok: false, commande: nom, erreur: e.message };
         throw e;
@@ -224,4 +274,32 @@ function extraireCommande(texte) {
     return m ? m[1].trim() : null;
 }
 
-module.exports = { analyser, extraireCommande, COMMANDES, RACCOURCIS };
+/**
+ * Horodatage de `data-pre-plain-text`, en heure locale.
+ * Mesuré le 28/11/2026 (interface française) : « [21:48, 28/11/2026] Nom : ».
+ * Lu, non mesuré : en anglais américain, « [9:48 PM, 11/28/2026] ». Avec
+ * AM/PM, le mois vient en premier ; sinon le jour, sauf si le premier nombre
+ * dépasse 12. Rend null si le texte n'a pas cette forme.
+ */
+function lireHorodatage(prePlainText) {
+    const m = /^\s*\[(\d{1,2}):(\d{2})(?:\s*([AaPp])\.?\s*[Mm]\.?)?,\s*(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\]/.exec(String(prePlainText || ''));
+    if (!m) return null;
+    let h = Number(m[1]);
+    const min = Number(m[2]);
+    if (m[3]) {
+        if (h > 12) return null;
+        h = (h % 12) + (/p/i.test(m[3]) ? 12 : 0);
+    }
+    const a = Number(m[4]);
+    const b = Number(m[5]);
+    let jour;
+    let mois;
+    if (m[3] && a <= 12) { mois = a; jour = b; } else { jour = a; mois = b; }
+    if (jour > 31 || mois > 12) { [jour, mois] = [mois, jour]; }
+    const annee = m[6].length === 2 ? 2000 + Number(m[6]) : Number(m[6]);
+    const d = new Date(annee, mois - 1, jour, h, min);
+    if (d.getDate() !== jour || d.getMonth() !== mois - 1 || h > 23 || min > 59) return null;
+    return d;
+}
+
+module.exports = { analyser, extraireCommande, lireHorodatage, COMMANDES, RACCOURCIS };

@@ -15,7 +15,7 @@ const db = require('../db');
 const features = require('../features');
 const invoiceService = require('../services/invoiceService');
 const rappels = require('../rappels');
-const { analyser, COMMANDES } = require('./syntaxe');
+const { analyser, extraireCommande, lireHorodatage, COMMANDES } = require('./syntaxe');
 const { telecommandeInPage } = require('./inPage');
 const { getWaDriver } = require('../wa/waDriver');
 const { getSelectorRegistry } = require('../wa/waSelectors');
@@ -42,7 +42,7 @@ async function exigerActive(id, libelle) {
 // Une entrée par commande : syntaxe, raccourci et exemple. Servie à l'interface
 // (antisèche permanente) et reprise dans le texte à épingler sur le téléphone.
 const AIDE = [
-    { commande: '/devis', raccourci: '/d', syntaxe: '/devis <client> <quantité> <article> <montant total>', exemple: '/devis Koné 3 pagnes wax 45000' },
+    { commande: '/devis', raccourci: '/d', syntaxe: '/devis <client> <quantité> <article> <montant>, articles répétés au besoin', exemple: '/devis Koné 15 pagnes wax 30000 - 4 robes 15000' },
     { commande: '/client', raccourci: '/c', syntaxe: '/client <nom> <téléphone>', exemple: '/client "Mme Bamba" 07 07 07 07 07' },
     { commande: '/rdv', raccourci: '/r', syntaxe: '/rdv <client> <quand> [objet]', exemple: '/rdv Koné jeudi 15h livraison' },
     { commande: '/tache', raccourci: '/t', syntaxe: '/tache <texte> [quand]', exemple: '/tache appeler le fournisseur demain 10h' },
@@ -76,7 +76,7 @@ async function executer(a, maintenant) {
             clientName: a.client,
             issueDate: isoJour(maintenant),
             dueDate: isoJour(new Date(maintenant.getTime() + 30 * JOUR_MS)),
-            items: [{ id: `li-${maintenant.getTime()}`, ...a.ligne }],
+            items: a.lignes.map((l, k) => ({ id: `li-${maintenant.getTime()}-${k}`, ...l })),
             taxRate: 0,
             currency: 'XOF',
             template: 'clean',
@@ -84,7 +84,7 @@ async function executer(a, maintenant) {
             status: 'draft',
             source: 'telecommande',
         });
-        return { type: 'devis', id: devis.id, client: a.client, total: devis.totalAmount };
+        return { type: 'devis', id: devis.id, client: a.client, total: devis.totalAmount, lignes: a.lignes.length };
     }
     case 'client': {
         await exigerActive('crm', 'CRM');
@@ -120,22 +120,68 @@ function versCommande(row) {
     return {
         id: row.id, instanceId: row.instance_id, recuLe: row.recu_le, texte: row.texte,
         commande: row.commande, statut: row.statut, resultat, erreur: row.erreur,
+        envoyeLe: row.envoye_le || null, rattrapee: Boolean(row.envoye_le && row.message_id),
     };
+}
+
+// Rattrapage : jamais au-delà de 7 jours, ni avant la première mise en route
+// de la télécommande sur ce poste (de vieilles commandes de test ne sont pas
+// rejouées). Une commande déjà traitée par l'aperçu est reconnue à son texte,
+// reçu à moins de 10 minutes de l'heure du message.
+const RATTRAPAGE_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+const RAPPROCHEMENT_MS = 10 * 60 * 1000;
+const CLE_REPRISE = 'telecommande_reprise';
+const CLE_DEPUIS = 'telecommande_depuis';
+
+/**
+ * Commande vue dans la conversation ouverte, avec son identifiant de message
+ * et son horodatage : rattrapage d'un arrêt, ou de plusieurs commandes
+ * envoyées coup sur coup (l'aperçu de la liste n'en montre qu'une).
+ * @returns {Promise<{ passer: object|null, quand: Date|null }>}
+ */
+async function filtrerRattrapage(brut, meta, maintenant) {
+    const deja = await db.pool.query('SELECT id FROM telecommande_commandes WHERE message_id = $1', [meta.id]);
+    if (deja.rows.length) return { passer: { doublon: true } };
+    const quand = lireHorodatage(meta.quand);
+    if (!quand) return { passer: { ignoree: 'horodatage illisible' } };
+    const depuis = await db.getSetting(CLE_DEPUIS, null);
+    const seuil = Math.max(depuis ? Date.parse(depuis) : maintenant.getTime(), maintenant.getTime() - RATTRAPAGE_MAX_MS);
+    // Une minute de marge : l'horodatage de WhatsApp est à la minute près.
+    if (quand.getTime() < seuil - 60 * 1000) return { passer: { ignoree: 'antérieure' } };
+    const memeTexte = await db.pool.query(
+        'SELECT id, recu_le FROM telecommande_commandes WHERE texte = $1 AND message_id IS NULL ORDER BY id DESC LIMIT 1', [brut]
+    );
+    const r = memeTexte.rows[0];
+    if (r && Math.abs(new Date(r.recu_le) - quand) <= RAPPROCHEMENT_MS) {
+        await db.pool.query('UPDATE telecommande_commandes SET message_id = $1, envoye_le = $2 WHERE id = $3', [meta.id, quand.toISOString(), r.id]);
+        return { passer: { doublon: true } };
+    }
+    return { passer: null, quand };
 }
 
 /**
  * Analyse, exécute et journalise une commande. Ne lève pas d'exception pour
  * une erreur de l'utilisateur : elle est inscrite au journal.
- * @returns {Promise<object>} l'entrée du journal, ou { doublon: true }
+ * @param {{ id: string, quand: string }} [meta] commande lue dans la conversation
+ *   ouverte : identifiant du message et texte de data-pre-plain-text.
+ * @returns {Promise<object>} l'entrée du journal, ou { doublon | ignoree }
  */
-async function traiter(instanceId, texte, maintenant = new Date()) {
+async function traiter(instanceId, texte, maintenant = new Date(), meta = null) {
     const brut = String(texte || '').trim().slice(0, LONGUEUR_MAX);
     await db.initDB();
-    const precedent = await db.pool.query(
-        'SELECT recu_le FROM telecommande_commandes WHERE texte = $1 ORDER BY id DESC LIMIT 1', [brut]
-    );
-    if (precedent.rows.length && maintenant - new Date(precedent.rows[0].recu_le) < DOUBLON_MS) {
-        return { doublon: true };
+    let envoyeLe = null;
+    if (meta && meta.id) {
+        const r = await filtrerRattrapage(brut, meta, maintenant);
+        if (r.passer) return r.passer;
+        envoyeLe = r.quand.toISOString();
+        rattrapages.delete(instanceId);
+    } else {
+        const precedent = await db.pool.query(
+            'SELECT recu_le FROM telecommande_commandes WHERE texte = $1 ORDER BY id DESC LIMIT 1', [brut]
+        );
+        if (precedent.rows.length && maintenant - new Date(precedent.rows[0].recu_le) < DOUBLON_MS) {
+            return { doublon: true };
+        }
     }
 
     const analyse = analyser(brut, maintenant);
@@ -154,14 +200,52 @@ async function traiter(instanceId, texte, maintenant = new Date()) {
         }
     }
     const { rows } = await db.pool.query(
-        `INSERT INTO telecommande_commandes (instance_id, recu_le, texte, commande, statut, resultat, erreur)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+        `INSERT INTO telecommande_commandes (instance_id, recu_le, texte, commande, statut, resultat, erreur, message_id, envoye_le)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
         [instanceId || null, maintenant.toISOString(), brut, analyse.commande || null, statut,
-            resultat ? JSON.stringify(resultat) : null, message]
+            resultat ? JSON.stringify(resultat) : null, message, meta && meta.id ? meta.id : null, envoyeLe]
     );
     // Journal du processus : la commande et son issue, jamais son contenu.
-    console.error(`[Télécommande] /${analyse.commande || '?'} : ${statut}`);
+    console.error(`[Télécommande] /${analyse.commande || '?'} : ${statut}${envoyeLe ? ' (rattrapée)' : ''}`);
     return versCommande(rows[0]);
+}
+
+// Instances dont le dernier message, au démarrage, était une commande absente
+// du journal : elle a pu arriver pendant un arrêt. L'interface le signale.
+const rattrapages = new Set();
+
+/** Dernier message de la conversation avec soi-même, vu au démarrage du relevé. */
+async function noterReference(instanceId, texte) {
+    const cmd = extraireCommande(texte);
+    if (!cmd) return false;
+    await db.initDB();
+    const { rows } = await db.pool.query('SELECT id FROM telecommande_commandes WHERE texte = $1 LIMIT 1', [cmd.slice(0, LONGUEUR_MAX)]);
+    if (rows.length) return false;
+    rattrapages.add(instanceId);
+    return true;
+}
+
+async function lireReprise() {
+    try {
+        const v = JSON.parse(await db.getSetting(CLE_REPRISE, '[]'));
+        return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+    } catch {
+        return [];
+    }
+}
+
+async function ecrireReprise(liste) {
+    await db.setSetting(CLE_REPRISE, JSON.stringify([...new Set(liste)]));
+}
+
+/** État lu par l'interface : écoutes actives, à reprendre, rattrapages à signaler. */
+async function etat() {
+    const reprise = await lireReprise();
+    return {
+        actives: [...actives.keys()],
+        aReprendre: reprise.filter((id) => !actives.has(id)),
+        rattrapage: [...rattrapages],
+    };
 }
 
 async function journal(limite = 50) {
@@ -179,13 +263,20 @@ async function demarrer(instanceId) {
     }
     const paquet = getSelectorRegistry().forPage();
     for (const page of pages) {
-        await page.exposeFunction('onSelfCommand', (texte) => {
-            traiter(instanceId, texte).catch((e) => console.error('[Télécommande] Échec :', e.message));
+        await page.exposeFunction('onSelfCommand', (texte, meta) => {
+            traiter(instanceId, texte, new Date(), meta && typeof meta === 'object' ? meta : null)
+                .catch((e) => console.error('[Télécommande] Échec :', e.message));
+        });
+        await page.exposeFunction('onSelfBaseline', (texte) => {
+            noterReference(instanceId, texte).catch((e) => console.error('[Télécommande] Échec :', e.message));
         });
         await page.evaluateWithSelectors(telecommandeInPage, paquet);
         page.onClose(() => actives.delete(instanceId));
     }
     actives.set(instanceId, pages);
+    // Reprise au prochain démarrage, et point de départ du rattrapage.
+    await ecrireReprise([...(await lireReprise()), instanceId]);
+    if (!(await db.getSetting(CLE_DEPUIS, null))) await db.setSetting(CLE_DEPUIS, new Date().toISOString());
     return { deja: false };
 }
 
@@ -203,8 +294,14 @@ async function arreter(instanceId) {
         } catch { /* page fermée ou en navigation */ }
     }
     actives.delete(instanceId);
+    rattrapages.delete(instanceId);
+    // Arrêt demandé : pas de reprise au prochain démarrage.
+    await ecrireReprise((await lireReprise()).filter((id) => id !== instanceId));
 }
 
 const instancesActives = () => [...actives.keys()];
 
-module.exports = { traiter, journal, demarrer, arreter, instancesActives, analyser, COMMANDES, AIDE, ANTISECHE };
+module.exports = {
+    traiter, journal, demarrer, arreter, etat, noterReference, instancesActives,
+    analyser, COMMANDES, AIDE, ANTISECHE, CLE_REPRISE, CLE_DEPUIS,
+};

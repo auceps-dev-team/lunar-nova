@@ -36,8 +36,15 @@ const instanceDe = (req, res) => {
     return id;
 };
 
-router.get('/etat', (req, res) => {
-    res.json({ status: 'success', data: { actives: telecommande.instancesActives(), aide: telecommande.AIDE, antiseche: telecommande.ANTISECHE } });
+// actives : écoutes en cours ; aReprendre : écoutes actives au dernier arrêt,
+// que l'interface relance dès que la page WhatsApp est prête ; rattrapage :
+// instances dont une commande a pu arriver pendant l'arrêt.
+router.get('/etat', async (req, res) => {
+    try {
+        res.json({ status: 'success', data: { ...(await telecommande.etat()), aide: telecommande.AIDE, antiseche: telecommande.ANTISECHE } });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
 });
 
 router.post('/demarrer', async (req, res) => {

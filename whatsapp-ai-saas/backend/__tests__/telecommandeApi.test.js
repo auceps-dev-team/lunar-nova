@@ -82,7 +82,7 @@ describe('télécommande — exécution, journal et API', () => {
 
     it('une commande invalide, ou dont la fonctionnalité est éteinte, est journalisée comme refusée', async () => {
         const invalide = await telecommande.traiter('wa-1', '/devis Koné trois pagnes 45000', suivant());
-        expect(invalide).toMatchObject({ statut: 'erreur', commande: 'devis', erreur: expect.stringContaining('Quantité') });
+        expect(invalide).toMatchObject({ statut: 'erreur', commande: 'devis', erreur: expect.stringContaining('Aucun article') });
 
         await features.definir('devis-factures', false);
         const eteinte = await telecommande.traiter('wa-1', '/devis Koné 1 pagne 1000', suivant());
@@ -125,7 +125,17 @@ describe('télécommande — exécution, journal et API', () => {
         const brouillon = JSON.parse(rows[0].data);
         expect(rows[0].invoice_number).toMatch(/^DEV-2026-\d{5}$/);
         expect(brouillon).toMatchObject({ issueDate: '2026-11-30', dueDate: '2026-12-30', currency: 'XOF', taxRate: 0, status: 'draft' });
-        expect(brouillon.items).toEqual([{ id: expect.stringMatching(/^li-\d+$/), description: 'bazin', qty: 2, price: 15000 }]);
+        expect(brouillon.items).toEqual([{ id: expect.stringMatching(/^li-\d+-0$/), description: 'bazin', qty: 2, price: 15000 }]);
+    });
+
+    it('devis à plusieurs articles (essai réel du 28/11) : une ligne par article, total juste', async () => {
+        const c = await telecommande.traiter('wa-1', '/devis Fofana 15 pagnes wax 30000 - 4 robes 15000', new Date(2026, 10, 30, 10, 0));
+        expect(c.resultat).toMatchObject({ type: 'devis', client: 'Fofana', total: 45000, lignes: 2 });
+        const { rows } = await db.pool.query('SELECT data FROM quotes WHERE id = $1', [c.resultat.id]);
+        expect(JSON.parse(rows[0].data).items.map(({ description, qty, price }) => ({ description, qty, price }))).toEqual([
+            { description: 'pagnes wax', qty: 15, price: 2000 },
+            { description: 'robes', qty: 4, price: 3750 },
+        ]);
     });
 
     it('fonctionnalité éteinte : toutes les routes répondent 403 FEATURE_DISABLED', async () => {
@@ -137,5 +147,51 @@ describe('télécommande — exécution, journal et API', () => {
         await features.definir('taches', false);
         expect((await appel('GET', '/api/rappels')).json).toMatchObject({ code: 'FEATURE_DISABLED', feature: 'taches' });
         await features.definir('taches', true);
+    });
+
+    describe('rattrapage et reprise', () => {
+        // Mise en route de la télécommande : le 30/11/2026 à 20 h.
+        const MISE_EN_ROUTE = new Date(2026, 10, 30, 20, 0);
+        const plusTard = new Date(2026, 10, 30, 23, 0);
+
+        it('une commande rattrapée est exécutée une seule fois, même revue plusieurs fois', async () => {
+            await db.setSetting(telecommande.CLE_DEPUIS, MISE_EN_ROUTE.toISOString());
+            const meta = { id: '3EB0RAT1', quand: '[21:40, 30/11/2026] Awa: ' };
+            const c = await telecommande.traiter('wa-1', '/t relancer Bamba', plusTard, meta);
+            expect(c).toMatchObject({ statut: 'ok', rattrapee: true, envoyeLe: new Date(2026, 10, 30, 21, 40).toISOString() });
+            expect(await telecommande.traiter('wa-1', '/t relancer Bamba', plusTard, meta)).toEqual({ doublon: true });
+            const { rows } = await db.pool.query('SELECT COUNT(*) AS n FROM rappels WHERE titre = $1', ['relancer Bamba']);
+            expect(Number(rows[0].n)).toBe(1);
+        });
+
+        it('rien d\'antérieur à la mise en route, rien sans horodatage lisible', async () => {
+            expect(await telecommande.traiter('wa-1', '/t vieux test', plusTard, { id: '3EB0OLD', quand: '[19:30, 30/11/2026] Awa: ' }))
+                .toEqual({ ignoree: 'antérieure' });
+            expect(await telecommande.traiter('wa-1', '/t sans heure', plusTard, { id: '3EB0NOH', quand: 'Awa: ' }))
+                .toEqual({ ignoree: 'horodatage illisible' });
+        });
+
+        it('une commande déjà exécutée par l\'aperçu de la liste n\'est pas rejouée au rattrapage', async () => {
+            const vueParLaListe = new Date(2026, 10, 30, 22, 0, 20);
+            const premiere = await telecommande.traiter('wa-1', '/t appeler Kouassi', vueParLaListe);
+            expect(premiere.statut).toBe('ok');
+            expect(await telecommande.traiter('wa-1', '/t appeler Kouassi', plusTard, { id: '3EB0LIST', quand: '[22:00, 30/11/2026] Awa: ' }))
+                .toEqual({ doublon: true });
+            const { rows } = await db.pool.query('SELECT message_id FROM telecommande_commandes WHERE id = $1', [premiere.id]);
+            expect(rows[0].message_id).toBe('3EB0LIST');
+        });
+
+        it('reprise : instances à relancer et rattrapage à signaler dans /etat ; l\'arrêt retire la reprise', async () => {
+            await db.setSetting(telecommande.CLE_REPRISE, JSON.stringify(['wa-1', 'wa-2']));
+            expect(await telecommande.noterReference('wa-2', '/d jamais vue 1 pagne 1000')).toBe(true);
+            expect(await telecommande.noterReference('wa-2', 'une note')).toBe(false);
+            expect(await telecommande.noterReference('wa-2', '/t relancer Bamba')).toBe(false); // déjà au journal
+            const etat = await appel('GET', '/api/telecommande/etat');
+            expect(etat.json.data).toMatchObject({ actives: [], aReprendre: ['wa-1', 'wa-2'], rattrapage: ['wa-2'] });
+
+            await appel('POST', '/api/telecommande/arreter', { instance_id: 'wa-2' });
+            const apres = await appel('GET', '/api/telecommande/etat');
+            expect(apres.json.data).toMatchObject({ aReprendre: ['wa-1'], rattrapage: [] });
+        });
     });
 });

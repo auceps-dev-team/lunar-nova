@@ -924,7 +924,7 @@
   "tlcJournalVide": "Aucune commande reçue pour l'instant.",
   "tlcOk": "Exécutée",
   "tlcErreur": "Refusée",
-  "tlcResultatDevis": "Devis n° {{id}} créé ({{total}} FCFA)",
+  "tlcResultatDevis": "Devis n° {{id}} créé : {{lignes}} article(s), {{total}} FCFA",
   "tlcResultatClient": "Client ajouté au CRM",
   "tlcResultatClientExistant": "Ce numéro est déjà dans le CRM",
   "tlcResultatRappel": "Rappel créé pour le {{date}}",
@@ -940,5 +940,8 @@
   "tlcAntisecheEtape2": "Collez-le dans votre conversation WhatsApp avec vous-même, puis envoyez-le.",
   "tlcAntisecheEtape3": "Sur votre téléphone, épinglez ce message : les commandes restent sous vos yeux.",
   "tlcCopier": "Copier l'antisèche",
-  "tlcCopie": "Antisèche copiée : collez-la dans votre conversation avec vous-même."
+  "tlcCopie": "Antisèche copiée : collez-la dans votre conversation avec vous-même.",
+  "tlcRattrapage": "Une commande a pu arriver pendant que WaCopilote était fermé. Ouvrez votre conversation avec vous-même pour la rattraper.",
+  "tlcRattrapee": "(rattrapée)",
+  "tlcRepriseInfo": "L'écoute reprend toute seule au prochain démarrage. Pour exécuter les commandes envoyées pendant un arrêt, ouvrez votre conversation avec vous-même."
 }

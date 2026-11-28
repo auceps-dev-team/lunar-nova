@@ -460,6 +460,15 @@ async function runInitDB() {
                 erreur TEXT
             )`
         ]);
+
+        // v15 (28/11/2026) : rattrapage de la télécommande. Identifiant du
+        // message WhatsApp et heure d'envoi, pour exécuter une seule fois une
+        // commande revue dans la conversation ouverte. En ALTER, et non dans la
+        // v14 : une base où la v14 était déjà passée ne la rejoue pas.
+        await migrateTo(15, [
+            'ALTER TABLE telecommande_commandes ADD COLUMN message_id TEXT',
+            'ALTER TABLE telecommande_commandes ADD COLUMN envoye_le TEXT'
+        ]);
         await synchroniserFonctionnalites(client);
 
         // Doit tourner après la création de toutes les tables, et avant que la

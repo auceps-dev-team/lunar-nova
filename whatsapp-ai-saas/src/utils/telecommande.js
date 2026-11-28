@@ -10,9 +10,10 @@ export function messageCommande(c, t, langue) {
     if (c.statut !== 'ok') return c.erreur || t('tlcErreur');
     const r = c.resultat || {};
     const date = (iso) => (iso ? new Date(iso).toLocaleString(langue, { dateStyle: 'short', timeStyle: 'short' }) : t('tlcSansDate'));
-    if (r.type === 'devis') return t('tlcResultatDevis', { id: r.id, total: Number(r.total || 0).toLocaleString(langue) });
-    if (r.type === 'client') return r.existant ? t('tlcResultatClientExistant') : t('tlcResultatClient');
-    if (r.type === 'rappel') return t('tlcResultatRappel', { date: date(r.echeance) });
+    const suffixe = c.rattrapee ? ` ${t('tlcRattrapee')}` : '';
+    if (r.type === 'devis') return t('tlcResultatDevis', { id: r.id, total: Number(r.total || 0).toLocaleString(langue), lignes: r.lignes || 1 }) + suffixe;
+    if (r.type === 'client') return (r.existant ? t('tlcResultatClientExistant') : t('tlcResultatClient')) + suffixe;
+    if (r.type === 'rappel') return t('tlcResultatRappel', { date: date(r.echeance) }) + suffixe;
     return t('tlcResultatAide');
 }
 

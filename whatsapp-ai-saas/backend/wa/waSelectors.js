@@ -98,6 +98,9 @@ const KEYS = {
     // aperçu (chatItemPreview) comme son heure changent sans qu'on l'ouvre.
     selfChatRow: { mode: 'first', defaults: ['[data-testid="message-yourself-row"]'] },
     chatItemTime: { mode: 'first', defaults: ['[data-testid="chat-list-timestamp"]'] },
+    // En-tête de la conversation ouverte quand c'est celle avec soi-même :
+    // mesuré le 28/11/2026, présent dans #main pour elle, absent pour un client.
+    selfChatHeader: { mode: 'first', defaults: ['header [data-testid="you-label"]'] },
 };
 
 // Défense en profondeur : les sélecteurs voyagent en arguments, jamais

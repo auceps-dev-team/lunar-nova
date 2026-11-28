@@ -25,6 +25,20 @@ export default function useTelecommandeVeille() {
         let vivant = true;
         let minuteur = null;
         let dernierId = null;
+        const repriseEnCours = new Set();
+        const rattrapagesSignales = new Set();
+
+        // Écoute active au dernier arrêt : relancée dès que la page WhatsApp
+        // de l'instance est prête (le backend répond 404 avant, on réessaie).
+        const reprendre = (id) => {
+            if (repriseEnCours.has(id)) return;
+            repriseEnCours.add(id);
+            fetch(`${API_BASE_URL}/api/telecommande/demarrer`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ instance_id: id }),
+            }).catch(() => {}).finally(() => repriseEnCours.delete(id));
+        };
 
         const tour = async () => {
             let delai = RYTHME_REPOS_MS;
@@ -39,6 +53,13 @@ export default function useTelecommandeVeille() {
                     const journal = j.ok ? ((await j.json()).data || []) : [];
                     if (!vivant) return;
                     setTelecommande({ disponible: true, actives: e.actives || [], aide: e.aide || [], antiseche: e.antiseche || '', derniers: journal.slice(0, 5) });
+                    (e.aReprendre || []).forEach(reprendre);
+                    for (const id of e.rattrapage || []) {
+                        if (rattrapagesSignales.has(id)) continue;
+                        rattrapagesSignales.add(id);
+                        showAppNotification(`📱 ${t('tlcRattrapage')}`, 'success');
+                        notifierSysteme(t('tlcNotifTitre'), t('tlcRattrapage'));
+                    }
                     const suite = nouvellesCommandes(journal, dernierId);
                     dernierId = suite.dernierId;
                     for (const c of suite.nouvelles) {
