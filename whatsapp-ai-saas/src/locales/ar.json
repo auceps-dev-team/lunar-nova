@@ -900,5 +900,13 @@
   "mostUsedModel": "النموذج الأكثر استخدامًا",
   "prospectionMapLoadFailed": "تعذّر تحميل خرائط Google. تحقّق من الاتصال بالإنترنت.",
   "prospectionMapRetry": "إعادة المحاولة",
-  "prospectionMapTimeout": "لم تُعرض الخريطة بعد 15 ثانية. تحقّق من الاتصال بالإنترنت ثم أعد المحاولة."
+  "prospectionMapTimeout": "لم تُعرض الخريطة بعد 15 ثانية. تحقّق من الاتصال بالإنترنت ثم أعد المحاولة.",
+  "notifTitre": "الإشعارات",
+  "notifOngletNotifications": "الإشعارات",
+  "notifVide": "لا توجد إشعارات بعد.",
+  "notifEffacer": "مسح السجل",
+  "notifNouvelle": "جديد",
+  "notifCommandeDetectee": "تم رصد طلب: {{contact}}",
+  "notifSource_commandes": "الطلبات",
+  "notifSource_telecommande": "التحكم عن بُعد"
 }

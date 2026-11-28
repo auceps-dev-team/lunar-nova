@@ -900,5 +900,13 @@
   "mostUsedModel": "Modelo más usado",
   "prospectionMapLoadFailed": "No se pudo cargar Google Maps. Compruebe la conexión a Internet.",
   "prospectionMapRetry": "Reintentar",
-  "prospectionMapTimeout": "El mapa no se ha cargado después de 15 segundos. Compruebe la conexión a Internet y vuelva a intentarlo."
+  "prospectionMapTimeout": "El mapa no se ha cargado después de 15 segundos. Compruebe la conexión a Internet y vuelva a intentarlo.",
+  "notifTitre": "Notificaciones",
+  "notifOngletNotifications": "Notificaciones",
+  "notifVide": "Todavía no hay notificaciones.",
+  "notifEffacer": "Borrar el historial",
+  "notifNouvelle": "nuevo",
+  "notifCommandeDetectee": "Pedido detectado: {{contact}}",
+  "notifSource_commandes": "Pedidos",
+  "notifSource_telecommande": "Control remoto"
 }

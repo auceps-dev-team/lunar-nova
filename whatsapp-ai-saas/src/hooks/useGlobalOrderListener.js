@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import useAppStore from '../store';
 import { API_BASE_URL } from '../config';
+import i18n from '../i18n';
 
 let globalEventSource = null;
 
@@ -74,6 +75,13 @@ export function useGlobalOrderListener(isRoot = false) {
                 if (data.type === 'order_detected') {
                     console.log('[IOL Global] Order detected via SSE:', data);
                     useAppStore.getState().addIolOrder(data);
+                    // Historique des notifications (cloche), sans fenêtre
+                    // surgissante : une écoute active peut en produire beaucoup.
+                    useAppStore.getState().noterNotification(
+                        i18n.t('notifCommandeDetectee', { contact: data.contactName || '?' }),
+                        'info',
+                        { source: 'commandes', lien: '/wa/orders' }
+                    );
                 } else if (data.type === 'message_received') {
                     console.log('[IOL Global] Message received via SSE:', data);
                     useAppStore.getState().addIolMessage(data);

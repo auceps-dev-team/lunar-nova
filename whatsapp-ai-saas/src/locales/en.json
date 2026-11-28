@@ -900,5 +900,13 @@
   "mostUsedModel": "Most used model",
   "prospectionMapLoadFailed": "Google Maps could not be loaded. Check your Internet connection.",
   "prospectionMapRetry": "Retry",
-  "prospectionMapTimeout": "The map has not loaded after 15 seconds. Check your Internet connection, then try again."
+  "prospectionMapTimeout": "The map has not loaded after 15 seconds. Check your Internet connection, then try again.",
+  "notifTitre": "Notifications",
+  "notifOngletNotifications": "Notifications",
+  "notifVide": "No notifications yet.",
+  "notifEffacer": "Clear history",
+  "notifNouvelle": "new",
+  "notifCommandeDetectee": "Order detected: {{contact}}",
+  "notifSource_commandes": "Orders",
+  "notifSource_telecommande": "Remote control"
 }

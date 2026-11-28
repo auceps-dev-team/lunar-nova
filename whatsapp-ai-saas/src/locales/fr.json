@@ -900,5 +900,13 @@
   "mostUsedModel": "Modèle le plus utilisé",
   "prospectionMapLoadFailed": "Google Maps n'a pas pu être chargé. Vérifiez la connexion Internet.",
   "prospectionMapRetry": "Réessayer",
-  "prospectionMapTimeout": "La carte ne s'est pas affichée au bout de 15 secondes. Vérifiez la connexion Internet, puis réessayez."
+  "prospectionMapTimeout": "La carte ne s'est pas affichée au bout de 15 secondes. Vérifiez la connexion Internet, puis réessayez.",
+  "notifTitre": "Notifications",
+  "notifOngletNotifications": "Notifications",
+  "notifVide": "Aucune notification pour l'instant.",
+  "notifEffacer": "Effacer l'historique",
+  "notifNouvelle": "nouveau",
+  "notifCommandeDetectee": "Commande détectée : {{contact}}",
+  "notifSource_commandes": "Commandes",
+  "notifSource_telecommande": "Télécommande"
 }
