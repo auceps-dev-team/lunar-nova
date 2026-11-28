@@ -11,6 +11,7 @@ const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const AdvancedAnalytics = React.lazy(() => import('./pages/AdvancedAnalytics'));
 const AgentPipeline = React.lazy(() => import('./pages/AgentPipeline'));
 const TasksMap = React.lazy(() => import('./pages/TasksMap'));
+const Telecommande = React.lazy(() => import('./pages/Telecommande'));
 
 const InvoiceBuilder = React.lazy(() => import('./pages/InvoiceBuilder'));
 const Profile = React.lazy(() => import('./pages/Profile'));
@@ -34,6 +35,7 @@ import { useGlobalOrderListener } from './hooks/useGlobalOrderListener';
 
 import useAppStore from './store';
 import { API_BASE_URL } from './config';
+import useTelecommandeVeille from './hooks/useTelecommandeVeille';
 import './styles/global.css';
 
 function AppContent() {
@@ -57,6 +59,8 @@ function AppContent() {
   const fetchGlobalModels = useAppStore(state => state.fetchGlobalModels);
   const syncDefaultChatModel = useAppStore(state => state.syncDefaultChatModel);
   const fetchInvoices = useAppStore(state => state.fetchInvoices);
+  // Télécommande de poche (arsenal 01) : notifie chaque commande reçue, sur toutes les pages.
+  useTelecommandeVeille();
   const [showPostUpdateModal, setShowPostUpdateModal] = useState(null);
 
 
@@ -268,6 +272,7 @@ function AppContent() {
                   <Route path="/ai-writer" element={<AiWriter />} />
                   <Route path="/my-documents" element={<MyDocuments />} />
                   <Route path="/tasks" element={<TasksMap />} />
+                  <Route path="/telecommande" element={<Telecommande activeId={activeId} />} />
                   <Route path="/invoice-builder" element={<InvoiceBuilder activeId={activeId} />} />
                   <Route path="/settings" element={<Settings />} />
 

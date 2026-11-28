@@ -434,6 +434,32 @@ async function runInitDB() {
             )`,
             ...(versionAuDemarrage > 0 ? requetesFonctionnalitesInstallationExistante() : [])
         ]);
+
+        // v14 (28/11/2026) : arsenal du commercial, 01. Rappels datés, partagés
+        // par les logiciels qui créent des tâches (télécommande, promesses,
+        // appels manqués), et journal de la télécommande. Dates en ISO 8601.
+        await migrateTo(14, [
+            `CREATE TABLE IF NOT EXISTS rappels (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                titre TEXT NOT NULL,
+                client TEXT,
+                echeance TEXT,
+                source TEXT NOT NULL,
+                statut TEXT NOT NULL DEFAULT 'a-faire',
+                cree_le TEXT NOT NULL,
+                fait_le TEXT
+            )`,
+            `CREATE TABLE IF NOT EXISTS telecommande_commandes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                instance_id TEXT,
+                recu_le TEXT NOT NULL,
+                texte TEXT NOT NULL,
+                commande TEXT,
+                statut TEXT NOT NULL,
+                resultat TEXT,
+                erreur TEXT
+            )`
+        ]);
         await synchroniserFonctionnalites(client);
 
         // Doit tourner après la création de toutes les tables, et avant que la

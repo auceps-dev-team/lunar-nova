@@ -93,6 +93,11 @@ const KEYS = {
     messageTailOut: { mode: 'any', defaults: ['[data-icon="tail-out"]', '[data-testid="tail-out"]'] },
     messageTailIn: { mode: 'any', defaults: ['[data-icon="tail-in"]', '[data-testid="tail-in"]'] },
     messageOutStatus: { mode: 'any', defaults: ['[data-testid="msg-meta"] svg'] },
+    // Télécommande (arsenal 01). Mesuré le 28/11/2026 sur une session réelle :
+    // la conversation avec soi-même porte ce marqueur dans la liste, et son
+    // aperçu (chatItemPreview) comme son heure changent sans qu'on l'ouvre.
+    selfChatRow: { mode: 'first', defaults: ['[data-testid="message-yourself-row"]'] },
+    chatItemTime: { mode: 'first', defaults: ['[data-testid="chat-list-timestamp"]'] },
 };
 
 // Défense en profondeur : les sélecteurs voyagent en arguments, jamais

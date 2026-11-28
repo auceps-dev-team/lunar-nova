@@ -21,7 +21,10 @@ const lignes = async () => {
 
 const revenirEnV12 = async (voiceNotes) => {
     await db.pool.query('DROP TABLE features');
-    await db.pool.query('DELETE FROM schema_version WHERE version = 13');
+    // Toutes les versions ≥ 13 : la version courante est MAX(version), et une
+    // v14 restante empêcherait de rejouer la v13 (même règle que systemConfig).
+    // Les migrations suivantes, en CREATE TABLE IF NOT EXISTS, se rejouent sans effet.
+    await db.pool.query('DELETE FROM schema_version WHERE version >= 13');
     await db.pool.query("DELETE FROM app_settings WHERE setting_key = 'voice_notes_transcription'");
     if (voiceNotes !== undefined) {
         await db.pool.query(
