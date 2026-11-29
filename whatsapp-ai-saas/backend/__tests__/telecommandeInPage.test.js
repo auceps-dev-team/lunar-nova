@@ -165,6 +165,24 @@ describe('télécommande — rattrapage dans la conversation ouverte', () => {
         ]);
     });
 
+    // Mesuré le 29/11/2026 : l'aperçu d'un message de plusieurs lignes est un
+    // nœud de texte avec ses « \n », affiché en nowrap ; le message ouvert peut
+    // porter des <br>. Les retours à la ligne doivent arriver jusqu'au backend.
+    it('retours à la ligne gardés : dans l\'aperçu (nœud de texte) et dans la conversation ouverte (<br>)', async () => {
+        const transmises = [];
+        window.onSelfCommand = (texte, meta) => transmises.push({ texte, id: meta ? meta.id : null });
+        afficher(ligneSoi('rien', 'Hier'));
+        lancer();
+        changerSoi('/d Elamp 1 offre 75k\nJelotia 1 site 1M500', '14:00');
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(transmises).toEqual([{ texte: '/d Elamp 1 offre 75k\nJelotia 1 site 1M500', id: null }]);
+
+        document.body.insertAdjacentHTML('beforeend', `<div id="main"><header><span data-testid="you-label">(vous)</span></header>
+            ${message2026('3EB0BR', '/d Koffi 1 offre 25k<br>/t relancer Koffi', '14:01', true)}</div>`);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(transmises[1]).toEqual({ texte: '/d Koffi 1 offre 25k\n/t relancer Koffi', id: '3EB0BR' });
+    });
+
     it('rien si la conversation ouverte n\'est pas celle avec soi-même', async () => {
         const transmises = [];
         window.onSelfCommand = (texte, meta) => transmises.push(meta);

@@ -248,6 +248,38 @@ describe('télécommande — exécution, journal et API', () => {
             expect(Number(rows[0].n)).toBe(1);
         });
 
+        // Essai réel du 29/11/2026 : un message portant plusieurs commandes
+        // donnait un seul devis, refusé.
+        it('un message, plusieurs commandes : une ligne du journal chacune ; revu au rattrapage, rien n\'est rejoué', async () => {
+            const message = '/d Multi 2 robes 10000\n/t rappeler Multi demain 10h';
+            const instant = new Date(2026, 10, 30, 22, 50, 5);
+            const entrees = await telecommande.traiter('wa-1', message, instant);
+            expect(entrees).toEqual([
+                expect.objectContaining({ statut: 'ok', commande: 'devis', texte: '/d Multi 2 robes 10000' }),
+                expect.objectContaining({ statut: 'ok', commande: 'tache', texte: '/t rappeler Multi demain 10h' }),
+            ]);
+            // La conversation ouverte relit le même message, à l'espacement près.
+            expect(await telecommande.traiter('wa-1', message.replace('\n', '  \n'), new Date(2026, 10, 30, 22, 52), { id: '3EB0MULTI', quand: '[22:50, 30/11/2026] Awa: ' }))
+                .toEqual({ doublon: true });
+            const { rows } = await db.pool.query('SELECT message_id FROM telecommande_commandes WHERE id IN ($1, $2)', [entrees[0].id, entrees[1].id]);
+            expect(rows.map((r) => r.message_id)).toEqual(['3EB0MULTI', '3EB0MULTI']);
+            const devis = await db.pool.query('SELECT COUNT(*) AS n FROM quotes WHERE client_name = $1', ['Multi']);
+            expect(Number(devis.rows[0].n)).toBe(1);
+        });
+
+        it('un devis par client, un client par ligne : trois devis (message exact du 29/11)', async () => {
+            const message = '/d Elamp group 1 offre de community manager 75k\nJelotia 1 site e-commerce 1M500\nKoffi 1 Offre e-mail pro 25k';
+            const entrees = await telecommande.traiter('wa-1', message, new Date(2026, 10, 30, 23, 0), { id: '3EB0CLIENTS', quand: '[23:00, 30/11/2026] Awa: ' });
+            expect(entrees.map((e) => [e.statut, e.resultat.client, e.resultat.total, e.rattrapee])).toEqual([
+                ['ok', 'Elamp group', 75000, true], ['ok', 'Jelotia', 1500000, true], ['ok', 'Koffi', 25000, true],
+            ]);
+            // Essai sans exécution : les trois sont vérifiées ; une faute de frappe est signalée avec sa correction.
+            const essai = await appel('POST', '/api/telecommande/essayer', { texte: message });
+            expect(essai.json.data).toMatchObject({ ok: true, commande: 'devis + /devis + /devis' });
+            const faux = await appel('POST', '/api/telecommande/essayer', { texte: '/d Koné 1 sac 5000\n/Elamp 1 site 1M' });
+            expect(faux.json.data).toMatchObject({ ok: false, erreur: expect.stringContaining('« /d Elamp 1 site 1M »') });
+        });
+
         it('reprise : instances à relancer et rattrapage à signaler dans /etat ; l\'arrêt retire la reprise', async () => {
             await db.setSetting(telecommande.CLE_REPRISE, JSON.stringify(['wa-1', 'wa-2']));
             expect(await telecommande.noterReference('wa-2', '/d jamais vue 1 pagne 1000')).toBe(true);

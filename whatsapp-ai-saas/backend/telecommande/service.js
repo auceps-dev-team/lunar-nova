@@ -15,7 +15,7 @@ const db = require('../db');
 const features = require('../features');
 const invoiceService = require('../services/invoiceService');
 const rappels = require('../rappels');
-const { analyser, extraireCommande, lireHorodatage, COMMANDES } = require('./syntaxe');
+const { analyser, decouperMessage, extraireCommande, lireHorodatage, COMMANDES } = require('./syntaxe');
 const { telecommandeInPage } = require('./inPage');
 const { getWaDriver } = require('../wa/waDriver');
 const { getSelectorRegistry } = require('../wa/waSelectors');
@@ -60,6 +60,8 @@ const ANTISECHE = [
     '• Montants : 30000, 30 000, 30k, 1M500, 1,5M, avec ou sans FCFA',
     '• Le montant est le total de l\'article. Prix à l\'unité : 15 pagnes à 2000',
     '• Quand : aujourd\'hui, demain, jeudi, 28/11, avec ou sans heure (15h, 15h30)',
+    '• Plusieurs commandes dans un message : une par ligne (un devis, puis une tâche…)',
+    '• Un devis par client : après le premier, un client par ligne',
     '• Tâches et rendez-vous arrivent dans la page Tâches',
 ].join('\n');
 
@@ -154,17 +156,22 @@ const RAPPROCHEMENT_MS = 10 * 60 * 1000;
 const CLE_REPRISE = 'telecommande_reprise';
 const CLE_DEPUIS = 'telecommande_depuis';
 
-// Même commande, à l'espacement près : le rattrapage lit le message avec ses
-// retours à la ligne, l'aperçu de la liste les remplace par des espaces.
+// Même message, à l'espacement près : les deux chemins de lecture (aperçu,
+// conversation ouverte) ne rendent pas forcément les mêmes blancs.
 const cle = (texte) => String(texte || '').replace(/\s+/g, ' ').trim();
 const RECENTES = 50;
 
+// Le doublon se juge sur le MESSAGE entier (colonne `message`, v17) : un
+// message porte parfois plusieurs commandes, une par ligne du journal. Les
+// lignes d'avant la v17 n'ont que `texte`.
+const messageDe = (r) => r.message || r.texte;
+
 async function derniereMemeCommande(brut, { sansIdentifiant = false } = {}) {
     const { rows } = await db.pool.query(
-        `SELECT id, texte, recu_le FROM telecommande_commandes ${sansIdentifiant ? 'WHERE message_id IS NULL' : ''} ORDER BY id DESC LIMIT $1`,
+        `SELECT id, texte, message, recu_le FROM telecommande_commandes ${sansIdentifiant ? 'WHERE message_id IS NULL' : ''} ORDER BY id DESC LIMIT $1`,
         [RECENTES]
     );
-    return rows.find((r) => cle(r.texte) === cle(brut)) || null;
+    return rows.find((r) => cle(messageDe(r)) === cle(brut)) || null;
 }
 
 /**
@@ -184,18 +191,24 @@ async function filtrerRattrapage(brut, meta, maintenant) {
     if (quand.getTime() < seuil - 60 * 1000) return { passer: { ignoree: 'antérieure' } };
     const r = await derniereMemeCommande(brut, { sansIdentifiant: true });
     if (r && Math.abs(new Date(r.recu_le) - quand) <= RAPPROCHEMENT_MS) {
-        await db.pool.query('UPDATE telecommande_commandes SET message_id = $1, envoye_le = $2 WHERE id = $3', [meta.id, quand.toISOString(), r.id]);
+        // Toutes les commandes de ce message : même heure de réception, même message.
+        await db.pool.query(
+            `UPDATE telecommande_commandes SET message_id = $1, envoye_le = $2
+             WHERE message_id IS NULL AND recu_le = $3 AND COALESCE(message, texte) = $4`,
+            [meta.id, quand.toISOString(), r.recu_le, messageDe(r)]
+        );
         return { passer: { doublon: true } };
     }
     return { passer: null, quand };
 }
 
 /**
- * Analyse, exécute et journalise une commande. Ne lève pas d'exception pour
- * une erreur de l'utilisateur : elle est inscrite au journal.
- * @param {{ id: string, quand: string }} [meta] commande lue dans la conversation
+ * Analyse, exécute et journalise les commandes d'un message. Ne lève pas
+ * d'exception pour une erreur de l'utilisateur : elle est inscrite au journal.
+ * @param {{ id: string, quand: string }} [meta] message lu dans la conversation
  *   ouverte : identifiant du message et texte de data-pre-plain-text.
- * @returns {Promise<object>} l'entrée du journal, ou { doublon | ignoree }
+ * @returns {Promise<object|object[]>} l'entrée du journal (un tableau si le
+ *   message porte plusieurs commandes), ou { doublon | ignoree }
  */
 let file = Promise.resolve();
 function traiter(instanceId, texte, maintenant = new Date(), meta = null) {
@@ -224,26 +237,37 @@ async function traiterSeul(instanceId, texte, maintenant, meta) {
         }
     }
 
-    const analyse = analyser(brut, maintenant);
+    // Une ligne du journal par commande ; un message sans découpage possible
+    // (texte avant toute commande) passe tel quel et sera refusé lisiblement.
+    const commandes = decouperMessage(brut);
+    const entrees = [];
+    for (const texteCommande of commandes.length ? commandes : [brut]) {
+        entrees.push(await executerEtJournaliser(instanceId, texteCommande, brut, maintenant, meta, envoyeLe));
+    }
+    return entrees.length === 1 ? entrees[0] : entrees;
+}
+
+async function executerEtJournaliser(instanceId, texteCommande, brut, maintenant, meta, envoyeLe) {
+    const analyse = analyser(texteCommande, maintenant);
     let statut = 'ok';
     let resultat = null;
-    let message = null;
+    let erreurTexte = null;
     if (!analyse.ok) {
         statut = 'erreur';
-        message = analyse.erreur;
+        erreurTexte = analyse.erreur;
     } else {
         try {
             resultat = await executer(analyse, maintenant);
         } catch (e) {
             statut = 'erreur';
-            message = e.message;
+            erreurTexte = e.message;
         }
     }
     const { rows } = await db.pool.query(
-        `INSERT INTO telecommande_commandes (instance_id, recu_le, texte, commande, statut, resultat, erreur, message_id, envoye_le)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-        [instanceId || null, maintenant.toISOString(), brut, analyse.commande || null, statut,
-            resultat ? JSON.stringify(resultat) : null, message, meta && meta.id ? meta.id : null, envoyeLe]
+        `INSERT INTO telecommande_commandes (instance_id, recu_le, texte, commande, statut, resultat, erreur, message_id, envoye_le, message)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+        [instanceId || null, maintenant.toISOString(), texteCommande, analyse.commande || null, statut,
+            resultat ? JSON.stringify(resultat) : null, erreurTexte, meta && meta.id ? meta.id : null, envoyeLe, brut]
     );
     // Journal du processus : la commande et son issue, jamais son contenu.
     console.error(`[Télécommande] /${analyse.commande || '?'} : ${statut}${envoyeLe ? ' (rattrapée)' : ''}`);
@@ -342,5 +366,5 @@ const instancesActives = () => [...actives.keys()];
 
 module.exports = {
     traiter, journal, demarrer, arreter, etat, noterReference, instancesActives,
-    analyser, COMMANDES, AIDE, ANTISECHE, CLE_REPRISE, CLE_DEPUIS,
+    analyser, decouperMessage, COMMANDES, AIDE, ANTISECHE, CLE_REPRISE, CLE_DEPUIS,
 };

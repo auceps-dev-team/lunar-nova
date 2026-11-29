@@ -476,6 +476,13 @@ async function runInitDB() {
         await migrateTo(16, [
             'ALTER TABLE rappels ADD COLUMN transfere_le TEXT'
         ]);
+
+        // v17 (29/11/2026) : un message de la télécommande peut porter
+        // plusieurs commandes, une ligne du journal chacune. `message` garde le
+        // message entier, sur lequel se juge le doublon.
+        await migrateTo(17, [
+            'ALTER TABLE telecommande_commandes ADD COLUMN message TEXT'
+        ]);
         await synchroniserFonctionnalites(client);
 
         // Doit tourner après la création de toutes les tables, et avant que la

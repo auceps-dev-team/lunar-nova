@@ -15,18 +15,26 @@
 function telecommandeInPage(sel) {
     if (window.__tlc_poller) return;
 
-    // Texte affiché, sans les titres des pictogrammes : l'aperçu d'un message
-    // envoyé contient la coche, dont le <title> (« wds-ic-read ») fait partie
-    // du textContent.
-    const texteVisible = (el) => {
+    // Texte affiché, avec ses retours à la ligne, sans les titres des
+    // pictogrammes : l'aperçu d'un message envoyé contient la coche, dont le
+    // <title> (« wds-ic-read ») fait partie du textContent.
+    // Mesuré le 29/11/2026 : l'aperçu d'un message de plusieurs lignes est UN
+    // nœud de texte qui garde ses « \n », affiché en white-space: nowrap
+    // (innerText les perd). Les remplacer par des espaces fondait plusieurs
+    // commandes en une seule. Un <br> compte aussi pour un retour à la ligne.
+    const texteAvecLignes = (el) => {
         if (!el) return '';
         const morceaux = [];
-        const marcheur = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const marcheur = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
         for (let n = marcheur.nextNode(); n; n = marcheur.nextNode()) {
+            if (n.nodeType === 1) {
+                if (n.tagName === 'BR') morceaux.push('\n');
+                continue;
+            }
             if (n.parentElement && n.parentElement.closest('svg')) continue;
             morceaux.push(n.nodeValue);
         }
-        return morceaux.join(' ').replace(/\s+/g, ' ').trim();
+        return morceaux.join(' ').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
     };
 
     const lire = () => {
@@ -34,8 +42,8 @@ function telecommandeInPage(sel) {
         if (!marque) return null;
         const ligne = (sel.S.messageRow && marque.closest(sel.S.messageRow)) || marque;
         return {
-            texte: texteVisible(sel.first(ligne, 'chatItemPreview')),
-            heure: texteVisible(sel.first(ligne, 'chatItemTime')),
+            texte: texteAvecLignes(sel.first(ligne, 'chatItemPreview')),
+            heure: texteAvecLignes(sel.first(ligne, 'chatItemTime')),
         };
     };
 
@@ -75,8 +83,8 @@ function telecommandeInPage(sel) {
             const corps = sel.first(ligne, 'copilotMessageText');
             if (!pre || !corps) continue;
             transmis.add(id);
-            // innerText garde les retours à la ligne d'un devis sur plusieurs lignes.
-            const cmd = commande(corps.innerText || corps.textContent || '');
+            // Retours à la ligne gardés : un message peut porter plusieurs commandes.
+            const cmd = commande(texteAvecLignes(corps));
             if (cmd && typeof window.onSelfCommand === 'function') {
                 window.onSelfCommand(cmd, { id, quand: pre.getAttribute('data-pre-plain-text') });
             }
