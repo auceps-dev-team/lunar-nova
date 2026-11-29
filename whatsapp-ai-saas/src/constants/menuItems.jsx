@@ -8,7 +8,8 @@ import React from 'react';
 //
 // L'ordre ici est l'ordre par défaut ; il est ensuite personnalisable par
 // glisser-déposer (appSettings.mainMenuOrder) et filtrable par
-// appSettings.hiddenMenuItems.
+// appSettings.hiddenMenuItems. Chaque identifiant appartient à une
+// fonctionnalité du catalogue (features/catalogue.json, surfaces.menu).
 export const DEFAULT_MENU_ITEMS = [
     { id: 'dashboard', to: '/dashboard', labelKey: 'dashboard', icon: <><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></> },
     { id: 'whatsapp-hub', to: '/whatsapp-hub', labelKey: 'whatsappHub', icon: <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path> },
@@ -26,5 +27,8 @@ export const DEFAULT_MENU_ITEMS = [
     { id: 'support', to: '/support', labelKey: 'support', icon: <><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></> },
     { id: 'tasks', to: '/tasks', labelKey: 'tasks', icon: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></> },
     { id: 'invoice-builder', to: '/invoice-builder', labelKey: 'invoiceBuilder', icon: <><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></> },
+    // Marketplace (ticket #30) : noyau. Les entrées des fonctionnalités
+    // éteintes sont retirées du menu, quel que soit hiddenMenuItems.
+    { id: 'marketplace', to: '/marketplace', labelKey: 'marketplace', icon: <><path d="M3 9l1.5-5h15L21 9"></path><path d="M3 9h18v1a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"></path><path d="M5 13v7h14v-7"></path><path d="M10 20v-4h4v4"></path></> },
 ];
 
