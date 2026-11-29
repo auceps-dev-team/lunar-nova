@@ -101,6 +101,14 @@ const KEYS = {
     // En-tête de la conversation ouverte quand c'est celle avec soi-même :
     // mesuré le 28/11/2026, présent dans #main pour elle, absent pour un client.
     selfChatHeader: { mode: 'first', defaults: ['header [data-testid="you-label"]'] },
+    // Retour sur le téléphone (télécommande). Mesuré le 29/11/2026 sur une
+    // session réelle : le survol d'une bulle fait apparaître le bouton
+    // « Réagir » ; le composeur est un éditeur Lexical (data-tab="10").
+    // Le bouton d'envoi n'est pas mesuré : il ne sert que si la touche Entrée
+    // n'a pas vidé le composeur.
+    reactionEntry: { mode: 'first', defaults: ['[data-testid="reaction-entry-point"]', '[aria-label="Réagir"]', '[aria-label="React"]'] },
+    composeBox: { mode: 'first', defaults: ['footer [data-testid="conversation-compose-box-input"]', 'footer [contenteditable="true"][data-tab="10"]'] },
+    sendButton: { mode: 'first', defaults: ['footer [data-testid="send"]', 'footer [data-icon="send"]', 'footer [aria-label="Envoyer"]', 'footer [aria-label="Send"]'] },
 };
 
 // Défense en profondeur : les sélecteurs voyagent en arguments, jamais

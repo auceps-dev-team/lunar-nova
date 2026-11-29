@@ -318,7 +318,8 @@
           "POST /api/telecommande/demarrer",
           "POST /api/telecommande/arreter",
           "GET /api/telecommande/commandes",
-          "POST /api/telecommande/essayer"
+          "POST /api/telecommande/essayer",
+          "PUT /api/telecommande/retour"
         ],
         "mcp": [],
         "cli": []

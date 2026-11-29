@@ -17,6 +17,8 @@ const invoiceService = require('../services/invoiceService');
 const rappels = require('../rappels');
 const { analyser, decouperMessage, extraireCommande, lireHorodatage, COMMANDES } = require('./syntaxe');
 const { telecommandeInPage } = require('./inPage');
+// Par espace de noms : les tests remplacent planifier.
+const retour = require('./retour');
 const { getWaDriver } = require('../wa/waDriver');
 const { getSelectorRegistry } = require('../wa/waSelectors');
 
@@ -244,6 +246,9 @@ async function traiterSeul(instanceId, texte, maintenant, meta) {
     for (const texteCommande of commandes.length ? commandes : [brut]) {
         entrees.push(await executerEtJournaliser(instanceId, texteCommande, brut, maintenant, meta, envoyeLe));
     }
+    // Retour sur le téléphone (réglage éteint par défaut, voir retour.js) :
+    // en file à part, sans faire attendre les commandes suivantes.
+    retour.planifier({ instanceId, message: brut, messageId: meta && meta.id ? meta.id : null, entrees });
     return entrees.length === 1 ? entrees[0] : entrees;
 }
 
@@ -308,8 +313,12 @@ async function etat() {
         actives: [...actives.keys()],
         aReprendre: reprise.filter((id) => !actives.has(id)),
         rattrapage: [...rattrapages],
+        retourTelephone: await retour.actif(),
     };
 }
+
+/** Retour sur le téléphone (réaction 👍, réponse « ❌ … ») : allumé ou éteint par l'utilisateur. */
+const definirRetour = (on) => retour.definirActif(Boolean(on));
 
 async function journal(limite = 50) {
     await db.initDB();
@@ -365,6 +374,6 @@ async function arreter(instanceId) {
 const instancesActives = () => [...actives.keys()];
 
 module.exports = {
-    traiter, journal, demarrer, arreter, etat, noterReference, instancesActives,
+    traiter, journal, demarrer, arreter, etat, definirRetour, noterReference, instancesActives,
     analyser, decouperMessage, COMMANDES, AIDE, ANTISECHE, CLE_REPRISE, CLE_DEPUIS,
 };
