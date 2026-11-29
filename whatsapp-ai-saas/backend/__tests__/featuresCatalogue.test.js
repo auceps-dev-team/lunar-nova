@@ -64,7 +64,15 @@ function outilsMcp() {
         .flatMap((f) => toutes(fs.readFileSync(path.join(dossier, f), 'utf8'), /\bname:\s*'([a-z_]+)'/g).map(([n]) => n));
 }
 
-const commandesCli = () => toutes(lire('bin/wacopilote.cjs'), /command === '([^']+)'/g).map(([c]) => c);
+// Commandes du CLI : table COMMANDES (`'nom': () => require('./commands/…')`,
+// PR 3) et comparaisons directes (`command === 'help'`, `'mcp'`…).
+const commandesCli = () => {
+    const texte = lire('bin/wacopilote.cjs');
+    return [
+        ...toutes(texte, /^\s*'([^']+)':\s*\(\)\s*=>\s*require\('\.\/commands\//gm),
+        ...toutes(texte, /command === '([^']+)'/g),
+    ].map(([c]) => c);
+};
 
 const routesInterface = () => toutes(lire('src/App.jsx'), /path="([^"]+)"/g).map(([p]) => p).filter((p) => p !== '*');
 
