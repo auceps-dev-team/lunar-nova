@@ -183,6 +183,23 @@ describe('télécommande — rattrapage dans la conversation ouverte', () => {
         expect(transmises[1]).toEqual({ texte: '/d Koffi 1 offre 25k\n/t relancer Koffi', id: '3EB0BR' });
     });
 
+    // Mesuré le 29/11/2026 à 21:53 : la réponse « ❌ /elamp : … » de
+    // WaCopilote, dont l'emoji est une IMAGE, a été relue « /elamp : … » et
+    // exécutée comme deux commandes. L'emoji est maintenant lu (alt).
+    it('un message qui commence par un emoji en image n\'est pas une commande, ni dans l\'aperçu ni ouvert', async () => {
+        const transmises = [];
+        window.onSelfCommand = (texte) => transmises.push(texte);
+        afficher(ligneSoi('rien', 'Hier'));
+        lancer();
+        document.querySelector('[data-ligne="soi"] [dir="ltr"]').innerHTML = '<img alt="❌" class="emoji" src="data:,"> /elamp : Commande inconnue : /elamp. Vouliez-vous écrire « /d elamp 1 offre 160.000 » ?';
+        document.querySelector('[data-testid="chat-list-timestamp"]').textContent = '14:00';
+        await vi.advanceTimersByTimeAsync(2000);
+        document.body.insertAdjacentHTML('beforeend', `<div id="main"><header><span data-testid="you-label">(vous)</span></header>
+            ${message2026('3EB0REP', '<img alt="❌" class="emoji" src="data:,"> /elamp : Commande inconnue', '14:00', true)}</div>`);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(transmises).toEqual([]);
+    });
+
     it('rien si la conversation ouverte n\'est pas celle avec soi-même', async () => {
         const transmises = [];
         window.onSelfCommand = (texte, meta) => transmises.push(meta);

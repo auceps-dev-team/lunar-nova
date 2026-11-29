@@ -211,6 +211,17 @@ describe('télécommande — exécution, journal et API', () => {
         }
     });
 
+    it('une réponse de WaCopilote relue (même privée de son emoji) n\'est jamais exécutée (mesuré le 29/11 : elle l\'était)', async () => {
+        const reponse = '❌ Commande refusée. /elamp : Commande inconnue : /elamp. Vouliez-vous écrire « /d elamp 1 offre 160.000 » ?';
+        retour.noterEnvoi(reponse);
+        const avant = await db.pool.query('SELECT COUNT(*) AS n FROM telecommande_commandes');
+        expect(await telecommande.traiter('wa-1', reponse.replace('❌ ', ''), suivant())).toEqual({ ignoree: 'réponse de WaCopilote' });
+        expect(await telecommande.traiter('wa-1', reponse, suivant(), { id: '3EB0REPONSE', quand: '[14:00, 28/11/2026] Awa: ' })).toEqual({ ignoree: 'réponse de WaCopilote' });
+        const apres = await db.pool.query('SELECT COUNT(*) AS n FROM telecommande_commandes');
+        expect(Number(apres.rows[0].n)).toBe(Number(avant.rows[0].n));
+        retour.__reinitialiserPourTests();
+    });
+
     it('effacer le journal le masque sans rien supprimer : une commande effacée n\'est jamais réexécutée', async () => {
         const t0 = suivant();
         await telecommande.traiter('wa-1', '/t effacée bientôt', t0);
