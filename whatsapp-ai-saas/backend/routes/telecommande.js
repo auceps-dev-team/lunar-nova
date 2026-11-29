@@ -4,7 +4,8 @@
  * GET  /api/telecommande/etat       instances où le relevé tourne
  * POST /api/telecommande/demarrer   { instance_id }
  * POST /api/telecommande/arreter    { instance_id }
- * GET  /api/telecommande/commandes  journal des commandes reçues (?limite=)
+ * GET  /api/telecommande/commandes  journal des commandes reçues (?limite=), et son total
+ * DELETE /api/telecommande/commandes  efface le journal affiché (masque, ne supprime rien)
  * POST /api/telecommande/essayer    { texte } : analyse seule, rien n'est exécuté
  * PUT  /api/telecommande/retour     { actif } : retour sur le téléphone (voir telecommande/retour.js)
  *
@@ -67,7 +68,17 @@ router.post('/arreter', async (req, res) => {
 
 router.get('/commandes', async (req, res) => {
     try {
-        res.json({ status: 'success', data: await telecommande.journal(req.query.limite) });
+        res.json({ status: 'success', data: await telecommande.journal(req.query.limite), total: await telecommande.compterJournal() });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Efface le journal affiché : les commandes sont masquées, pas supprimées
+// (elles restent connues pour n'être jamais exécutées deux fois).
+router.delete('/commandes', async (req, res) => {
+    try {
+        res.json({ status: 'success', data: await telecommande.effacerJournal() });
     } catch (e) {
         res.status(500).json({ error: e.message });
     }

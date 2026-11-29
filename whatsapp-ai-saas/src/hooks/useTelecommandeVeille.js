@@ -52,7 +52,7 @@ export default function useTelecommandeVeille() {
                     const j = await fetch(`${API_BASE_URL}/api/telecommande/commandes?limite=20`);
                     const journal = j.ok ? ((await j.json()).data || []) : [];
                     if (!vivant) return;
-                    setTelecommande({ disponible: true, actives: e.actives || [], aide: e.aide || [], antiseche: e.antiseche || '', derniers: journal.slice(0, 5) });
+                    setTelecommande({ disponible: true, actives: e.actives || [], aide: e.aide || [], antiseche: e.antiseche || '', derniers: journal.slice(0, 5), retourTelephone: Boolean(e.retourTelephone) });
                     (e.aReprendre || []).forEach(reprendre);
                     for (const id of e.rattrapage || []) {
                         if (rattrapagesSignales.has(id)) continue;

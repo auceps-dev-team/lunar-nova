@@ -3,35 +3,60 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { API_BASE_URL } from '../config';
 import useAppStore from '../store';
-import { messageCommande } from '../utils/telecommande';
+import Interrupteur from '../components/Interrupteur';
+import useTelecommandeReglages from '../hooks/useTelecommandeReglages';
+import { messageCommande, antisecheTexte } from '../utils/telecommande';
 
 /**
  * Télécommande de poche (arsenal 01). Le commercial écrit une commande depuis
  * son téléphone dans sa conversation WhatsApp avec lui-même ; WaCopilote la
- * lit et l'exécute. Rien n'est envoyé à personne : le résultat s'affiche ici.
+ * lit et l'exécute.
+ *
+ * Refonte du 29/11/2026 (retour d'essai : réglages perdus au fond de la page,
+ * journal long impossible à nettoyer) :
+ *   - les deux réglages en tête, en interrupteurs (aussi dans le menu de la
+ *     barre du haut) ;
+ *   - trois onglets : Commandes, Journal, Sur le téléphone ;
+ *   - journal : 10 commandes, « Afficher plus », filtre des refusées, et
+ *     « Effacer », qui masque sans rien supprimer.
  */
 const RAFRAICHISSEMENT_MS = 4000;
+const PAGE = 10;
+const ONGLETS = ['commandes', 'journal', 'telephone'];
 
-const Carte = ({ titre, children }) => (
-    <section className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm">
+const Carte = ({ titre, children, className = '' }) => (
+    <section className={`bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm ${className}`}>
         {titre && <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100 mb-4">{titre}</h2>}
         {children}
     </section>
 );
 
+const LigneReglage = ({ titre, description, children, details }) => (
+    <div className="flex items-start justify-between gap-6 py-4 first:pt-0 last:pb-0">
+        <div className="min-w-0">
+            <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{titre}</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{description}</p>
+            {details}
+        </div>
+        <div className="shrink-0 pt-0.5">{children}</div>
+    </div>
+);
+
 const Telecommande = ({ activeId }) => {
     const { t, i18n } = useTranslation();
-    const [actives, setActives] = useState([]);
-    const [aide, setAide] = useState([]);
-    const [antiseche, setAntiseche] = useState('');
     const showAppNotification = useAppStore((s) => s.showAppNotification);
+    const setTelecommande = useAppStore((s) => s.setTelecommande);
+    const reglages = useTelecommandeReglages(activeId);
+    const [onglet, setOnglet] = useState('commandes');
+    const [aide, setAide] = useState([]);
     const [journal, setJournal] = useState([]);
+    const [total, setTotal] = useState(0);
+    const [limite, setLimite] = useState(PAGE);
+    const [filtre, setFiltre] = useState('toutes');
     const [desactivee, setDesactivee] = useState(false);
     const [essai, setEssai] = useState('');
     const [resultatEssai, setResultatEssai] = useState(null);
-    const [occupe, setOccupe] = useState(false);
-    const [erreur, setErreur] = useState(null);
-    const [retour, setRetour] = useState(false);
+    const [erreurChargement, setErreurChargement] = useState(null);
 
     const charger = useCallback(async () => {
         const etat = await fetch(`${API_BASE_URL}/api/telecommande/etat`);
@@ -39,45 +64,30 @@ const Telecommande = ({ activeId }) => {
             setDesactivee(true);
             return;
         }
-        const e = await etat.json();
+        const e = (await etat.json()).data || {};
         setDesactivee(false);
-        setActives(e.data?.actives || []);
-        setAide(e.data?.aide || []);
-        setAntiseche(e.data?.antiseche || '');
-        setRetour(Boolean(e.data?.retourTelephone));
-        const j = await (await fetch(`${API_BASE_URL}/api/telecommande/commandes?limite=30`)).json();
+        setErreurChargement(null);
+        setAide(e.aide || []);
+        setTelecommande({ disponible: true, actives: e.actives || [], retourTelephone: Boolean(e.retourTelephone) });
+        const j = await (await fetch(`${API_BASE_URL}/api/telecommande/commandes?limite=${limite}`)).json();
         setJournal(j.data || []);
-    }, []);
+        setTotal(typeof j.total === 'number' ? j.total : (j.data || []).length);
+    }, [limite, setTelecommande]);
 
     useEffect(() => {
         let vivant = true;
-        const tour = () => charger().catch(() => { if (vivant) setErreur(t('tlcEchec')); });
+        const tour = () => charger().catch(() => { if (vivant) setErreurChargement(t('tlcEchec')); });
         tour();
         const id = setInterval(tour, RAFRAICHISSEMENT_MS);
         return () => { vivant = false; clearInterval(id); };
     }, [charger, t]);
 
-    const active = activeId ? actives.includes(activeId) : false;
-
-    const basculer = async () => {
-        if (!activeId) return;
-        setOccupe(true);
-        setErreur(null);
+    const copier = async (texte, message) => {
         try {
-            const res = await fetch(`${API_BASE_URL}/api/telecommande/${active ? 'arreter' : 'demarrer'}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ instance_id: activeId }),
-            });
-            if (!res.ok) {
-                const corps = await res.json().catch(() => ({}));
-                throw new Error(corps.error || `HTTP ${res.status}`);
-            }
-            await charger();
-        } catch (e) {
-            setErreur(e.message || t('tlcEchec'));
-        } finally {
-            setOccupe(false);
+            await navigator.clipboard.writeText(texte);
+            showAppNotification(message, 'success');
+        } catch {
+            showAppNotification(t('tlcEchec'), 'error');
         }
     };
 
@@ -92,32 +102,22 @@ const Telecommande = ({ activeId }) => {
         setResultatEssai(res.ok ? (await res.json()).data : { ok: false, erreur: t('tlcEchec') });
     };
 
-    const date = (iso) => (iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' }) : t('tlcSansDate'));
-
-    const resultat = (c) => messageCommande(c, t, i18n.language);
-
-    const basculerRetour = async () => {
+    const effacerJournal = async () => {
+        if (!total || !window.confirm(t('tlcEffacerConfirmer', { n: total }))) return;
         try {
-            const res = await fetch(`${API_BASE_URL}/api/telecommande/retour`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ actif: !retour }),
-            });
+            const res = await fetch(`${API_BASE_URL}/api/telecommande/commandes`, { method: 'DELETE' });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            showAppNotification(t('tlcJournalEfface', { n: (await res.json()).data.masquees }), 'success');
+            setLimite(PAGE);
             await charger();
         } catch {
             showAppNotification(t('tlcEchec'), 'error');
         }
     };
 
-    const copierAntiseche = async () => {
-        try {
-            await navigator.clipboard.writeText(antiseche);
-            showAppNotification(t('tlcCopie'), 'success');
-        } catch {
-            showAppNotification(t('tlcEchec'), 'error');
-        }
-    };
+    const date = (iso) => new Date(iso).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
+    const visibles = filtre === 'refusees' ? journal.filter((c) => c.statut !== 'ok') : journal;
+    const antiseche = antisecheTexte(aide, t);
 
     if (desactivee) {
         return (
@@ -127,6 +127,12 @@ const Telecommande = ({ activeId }) => {
         );
     }
 
+    const libelleOnglet = {
+        commandes: t('tlcOngletCommandes'),
+        journal: `${t('tlcOngletJournal')}${total ? ` (${total})` : ''}`,
+        telephone: t('tlcOngletTelephone'),
+    };
+
     return (
         <div className="max-w-4xl mx-auto py-8 px-4 sm:px-6 space-y-6">
             <header>
@@ -134,99 +140,140 @@ const Telecommande = ({ activeId }) => {
                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 max-w-2xl">{t('tlcIntro')}</p>
             </header>
 
-            <Carte>
-                {activeId ? (
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                        <p className="text-sm font-medium flex items-center gap-2 text-gray-800 dark:text-gray-200">
-                            <span className={`inline-block w-2.5 h-2.5 rounded-full ${active ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-600'}`} aria-hidden="true"></span>
-                            {active ? t('tlcActive') : t('tlcInactive')}
-                        </p>
-                        <button type="button" onClick={basculer} disabled={occupe}
-                            className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 ${active ? 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600' : 'bg-primary text-white hover:opacity-90'}`}>
-                            {active ? t('tlcArreter') : t('tlcDemarrer')}
+            {/* Réglages, en tête (retour d'essai du 29/11/2026). */}
+            <Carte className="divide-y divide-gray-100 dark:divide-gray-700">
+                <LigneReglage
+                    titre={t('tlcEcouteTitre')}
+                    description={activeId ? (reglages.ecoute ? t('tlcActive') : t('tlcInactive')) : t('tlcAucuneInstance')}
+                    details={activeId && <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{t('tlcRepriseInfo')}</p>}
+                >
+                    <Interrupteur actif={reglages.ecoute} onChange={reglages.basculerEcoute} disabled={!activeId || reglages.occupe} label={t('tlcEcouteTitre')} />
+                </LigneReglage>
+                <LigneReglage
+                    titre={t('tlcRetourTitre')}
+                    description={t('tlcRetourCourt')}
+                    details={(
+                        <details className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            <summary className="cursor-pointer text-primary">{t('tlcEnSavoirPlus')}</summary>
+                            <p className="mt-1">{t('tlcRetourInfo')}</p>
+                            <p className="mt-1 text-amber-700 dark:text-amber-400">{t('tlcRetourAvertissement')}</p>
+                        </details>
+                    )}
+                >
+                    <Interrupteur actif={reglages.retour} onChange={reglages.basculerRetour} disabled={reglages.occupe} label={t('tlcRetourTitre')} />
+                </LigneReglage>
+                {(reglages.erreur || erreurChargement) && <p role="alert" className="pt-3 text-sm text-red-600">{reglages.erreur || erreurChargement}</p>}
+            </Carte>
+
+            <div>
+                <div role="tablist" aria-label={t('tlcTitre')} className="flex gap-1 border-b border-gray-200 dark:border-gray-700">
+                    {ONGLETS.map((o) => (
+                        <button key={o} type="button" role="tab" aria-selected={onglet === o} onClick={() => setOnglet(o)}
+                            className={`px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors ${onglet === o ? 'border-primary text-primary' : 'border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'}`}>
+                            {libelleOnglet[o]}
                         </button>
-                    </div>
-                ) : (
-                    <p className="text-sm text-gray-600 dark:text-gray-300">{t('tlcAucuneInstance')}</p>
-                )}
-                {activeId && <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">{t('tlcRepriseInfo')}</p>}
-                {erreur && <p role="alert" className="mt-3 text-sm text-red-600">{erreur}</p>}
-            </Carte>
+                    ))}
+                </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <Carte titre={t('tlcSyntaxe')}>
-                    <ul className="space-y-3">
-                        {aide.map((a) => (
-                            <li key={a.commande}>
-                                <code className="text-xs bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded px-2 py-1 text-gray-800 dark:text-gray-200">{a.exemple}</code>
-                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{a.syntaxe} · {t('tlcRaccourci', { raccourci: a.raccourci })}</p>
-                            </li>
-                        ))}
-                    </ul>
-                </Carte>
+                <div role="tabpanel" className="pt-6 space-y-6">
+                    {onglet === 'commandes' && (
+                        <>
+                            <Carte titre={t('tlcEssayer')}>
+                                <form onSubmit={verifier} className="space-y-2">
+                                    <label htmlFor="tlc-essai" className="block text-xs text-gray-500 dark:text-gray-400">{t('tlcEssayerAide')}</label>
+                                    <div className="flex gap-2">
+                                        <textarea id="tlc-essai" rows={2} value={essai} onChange={(e) => setEssai(e.target.value)} placeholder="/d Koné 15 pagnes wax 30000 - 4 robes 15000"
+                                            className="flex-1 min-w-0 border border-gray-200 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 text-sm font-mono resize-y focus:outline-none focus:ring-1 focus:ring-primary" />
+                                        <button type="submit" className="self-start px-4 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90">{t('tlcEssayerBouton')}</button>
+                                    </div>
+                                    {resultatEssai && (
+                                        <p className={`text-sm ${resultatEssai.ok ? 'text-green-700 dark:text-green-400' : 'text-red-600'}`}>
+                                            {resultatEssai.ok ? t('tlcEssaiValide', { commande: resultatEssai.commande }) : resultatEssai.erreur}
+                                        </p>
+                                    )}
+                                </form>
+                            </Carte>
 
-                <Carte titre={t('tlcEssayer')}>
-                    <form onSubmit={verifier} className="space-y-3">
-                        <label htmlFor="tlc-essai" className="block text-xs text-gray-500 dark:text-gray-400">{t('tlcEssayerAide')}</label>
-                        <div className="flex gap-2">
-                            <input id="tlc-essai" value={essai} onChange={(e) => setEssai(e.target.value)} placeholder="/devis Koné 3 pagnes wax 45000"
-                                className="flex-1 min-w-0 border border-gray-200 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary" />
-                            <button type="submit" className="px-3 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90">{t('tlcEssayerBouton')}</button>
-                        </div>
-                        {resultatEssai && (
-                            <p className={`text-sm ${resultatEssai.ok ? 'text-green-700 dark:text-green-400' : 'text-red-600'}`}>
-                                {resultatEssai.ok ? t('tlcEssaiValide', { commande: resultatEssai.commande }) : resultatEssai.erreur}
+                            <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {aide.map((a) => {
+                                    const nom = a.commande.slice(1);
+                                    return (
+                                        <li key={a.commande} className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm flex flex-col">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{t(`tlcCmd_${nom}`)}</p>
+                                                <span className="text-xs font-mono px-2 py-0.5 rounded bg-primary/10 text-primary">{a.raccourci} · {a.commande}</span>
+                                            </div>
+                                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex-1">{t(`tlcCmdAide_${nom}`)}</p>
+                                            <div className="mt-3 flex items-center gap-2">
+                                                <code className="flex-1 min-w-0 truncate text-xs bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded px-2 py-1.5 text-gray-800 dark:text-gray-200" title={a.exemple}>{a.exemple}</code>
+                                                <button type="button" onClick={() => copier(a.exemple, t('tlcExempleCopie'))} className="shrink-0 text-xs font-medium text-primary hover:underline">{t('tlcCopierExemple')}</button>
+                                            </div>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+
+                            <p className="text-sm text-gray-500 dark:text-gray-400">
+                                {t('tlcTachesInfo')} <Link to="/tasks" className="font-medium text-primary hover:underline">{t('tlcOuvrirTaches')}</Link>
                             </p>
-                        )}
-                    </form>
-                </Carte>
-            </div>
+                        </>
+                    )}
 
-            <Carte titre={t('tlcAntisecheTitre')}>
-                <ol className="text-sm text-gray-600 dark:text-gray-300 list-decimal pl-5 space-y-1 mb-4">
-                    <li>{t('tlcAntisecheEtape1')}</li>
-                    <li>{t('tlcAntisecheEtape2')}</li>
-                    <li>{t('tlcAntisecheEtape3')}</li>
-                </ol>
-                <pre className="text-xs whitespace-pre-wrap bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-lg p-3 text-gray-800 dark:text-gray-200 mb-3">{antiseche}</pre>
-                <button type="button" onClick={copierAntiseche} disabled={!antiseche} className="px-3 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90 disabled:opacity-50">{t('tlcCopier')}</button>
-            </Carte>
-
-            {/* Retour sur le téléphone (décision du 29/11/2026) : éteint par défaut. */}
-            <Carte titre={t('tlcRetourTitre')}>
-                <p className="text-sm text-gray-600 dark:text-gray-300">{t('tlcRetourInfo')}</p>
-                <p className="text-xs text-amber-700 dark:text-amber-400 mt-2">{t('tlcRetourAvertissement')}</p>
-                <label className="mt-3 flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-200 cursor-pointer">
-                    <input type="checkbox" checked={retour} onChange={basculerRetour} className="h-4 w-4 accent-primary" />
-                    {t('tlcRetourActiver')}
-                </label>
-            </Carte>
-
-            {/* Une seule liste de tâches : la page Tâches (retour d'essai du 28/11/2026). */}
-            <Carte titre={t('tlcTachesTitre')}>
-                <p className="text-sm text-gray-600 dark:text-gray-300">{t('tlcTachesInfo')}</p>
-                <Link to="/tasks" className="inline-block mt-3 text-sm font-medium text-primary hover:underline">{t('tlcOuvrirTaches')}</Link>
-            </Carte>
-
-            <Carte titre={t('tlcJournal')}>
-                {journal.length === 0 ? (
-                    <p className="text-sm text-gray-500 dark:text-gray-400">{t('tlcJournalVide')}</p>
-                ) : (
-                    <ul className="divide-y divide-gray-100 dark:divide-gray-700">
-                        {journal.map((c) => (
-                            <li key={c.id} className="py-3">
-                                <div className="flex items-center justify-between gap-4">
-                                    <code className="text-xs text-gray-800 dark:text-gray-200 truncate">{c.texte}</code>
-                                    <span className={`shrink-0 text-xs font-medium px-2 py-0.5 rounded ${c.statut === 'ok' ? 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400'}`}>
-                                        {c.statut === 'ok' ? t('tlcOk') : t('tlcErreur')}
-                                    </span>
+                    {onglet === 'journal' && (
+                        <Carte>
+                            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                                <div className="flex gap-1" role="group" aria-label={t('tlcOngletJournal')}>
+                                    {['toutes', 'refusees'].map((f) => (
+                                        <button key={f} type="button" aria-pressed={filtre === f} onClick={() => setFiltre(f)}
+                                            className={`px-3 py-1 text-xs font-medium rounded-full border ${filtre === f ? 'bg-primary text-white border-primary' : 'border-gray-200 text-gray-600 dark:border-gray-600 dark:text-gray-300'}`}>
+                                            {f === 'toutes' ? t('tlcFiltreToutes') : t('tlcFiltreRefusees')}
+                                        </button>
+                                    ))}
                                 </div>
-                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{date(c.recuLe)} · {resultat(c)}</p>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </Carte>
+                                <button type="button" onClick={effacerJournal} disabled={!total}
+                                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40">
+                                    {t('tlcEffacerJournal')}
+                                </button>
+                            </div>
+                            {visibles.length === 0 ? (
+                                <p className="text-sm text-gray-500 dark:text-gray-400 py-6 text-center">{t('tlcJournalVide')}</p>
+                            ) : (
+                                <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+                                    {visibles.map((c) => (
+                                        <li key={c.id} className="py-3 flex items-start gap-3">
+                                            <span className={`mt-1.5 inline-block w-2 h-2 rounded-full shrink-0 ${c.statut === 'ok' ? 'bg-green-500' : 'bg-red-500'}`} aria-label={c.statut === 'ok' ? t('tlcOk') : t('tlcErreur')}></span>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-baseline justify-between gap-3">
+                                                    <code className="text-xs text-gray-800 dark:text-gray-200 truncate" title={c.texte}>{c.texte}</code>
+                                                    <span className="shrink-0 text-xs text-gray-400">{date(c.recuLe)}</span>
+                                                </div>
+                                                <p className={`text-xs mt-1 ${c.statut === 'ok' ? 'text-gray-500 dark:text-gray-400' : 'text-red-600'}`}>{messageCommande(c, t, i18n.language)}</p>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            {journal.length < total && (
+                                <div className="pt-4 text-center">
+                                    <button type="button" onClick={() => setLimite((l) => Math.min(l + 20, 200))} className="text-sm font-medium text-primary hover:underline">{t('tlcAfficherPlus')}</button>
+                                </div>
+                            )}
+                        </Carte>
+                    )}
+
+                    {onglet === 'telephone' && (
+                        <Carte titre={t('tlcAntisecheTitre')}>
+                            <ol className="text-sm text-gray-600 dark:text-gray-300 list-decimal pl-5 space-y-1 mb-4">
+                                <li>{t('tlcAntisecheEtape1')}</li>
+                                <li>{t('tlcAntisecheEtape2')}</li>
+                                <li>{t('tlcAntisecheEtape3')}</li>
+                            </ol>
+                            <pre className="text-xs whitespace-pre-wrap bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-lg p-3 text-gray-800 dark:text-gray-200 mb-3">{antiseche}</pre>
+                            <button type="button" onClick={() => copier(antiseche, t('tlcCopie'))} className="px-3 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90">{t('tlcCopier')}</button>
+                        </Carte>
+                    )}
+                </div>
+            </div>
         </div>
     );
 };

@@ -26,6 +26,21 @@ export function messageCommande(c, t, langue) {
 }
 
 /**
+ * Antisèche à épingler sur le téléphone, dans la langue de l'interface (la
+ * syntaxe des commandes, elle, ne se traduit pas). Aucune ligne ne commence
+ * par « / » : collée puis renvoyée dans la conversation avec soi-même, elle
+ * ne déclenche aucune commande.
+ */
+export function antisecheTexte(aide, t) {
+    return [
+        `*📱 ${t('tlcAntisecheEntete')}*`,
+        t('tlcAntisecheIntro'),
+        ...(aide || []).filter((a) => a.commande !== '/aide').map((a) => `• ${a.exemple}  _(${t('tlcRaccourci', { raccourci: a.raccourci })})_`),
+        ...['tlcAstuceMontants', 'tlcAstuceUnite', 'tlcAstucePlusieurs', 'tlcAstuceClients', 'tlcAstuceQuand'].map((k) => `• ${t(k)}`),
+    ].join('\n');
+}
+
+/**
  * Entrées du journal plus récentes que `dernierId`, de la plus ancienne à la
  * plus récente. Au premier relevé (`dernierId` null), rien n'est « nouveau » :
  * on ne rejoue pas les notifications d'avant l'ouverture de l'application.

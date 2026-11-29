@@ -7,7 +7,7 @@ import TelecommandeBouton from './TelecommandeBouton';
 
 import '../styles/global.css';
 
-const Topbar = ({ activeInstance, currentTitle }) => {
+const Topbar = ({ activeInstance, currentTitle, instanceId = null }) => {
     const { t } = useTranslation();
     const tasks = useAppStore(state => state.tasks) || [];
 
@@ -58,7 +58,7 @@ const Topbar = ({ activeInstance, currentTitle }) => {
             </div>
 
             <div className="flex items-center gap-3">
-                <TelecommandeBouton />
+                <TelecommandeBouton activeId={instanceId} />
                 <CentreNotifications dueTasks={dueTasks} />
 
                 <Link to="/settings" className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors shadow-sm bg-white dark:bg-gray-800">

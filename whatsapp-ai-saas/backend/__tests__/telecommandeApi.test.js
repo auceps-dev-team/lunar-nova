@@ -168,7 +168,7 @@ describe('télécommande — exécution, journal et API', () => {
         await telecommande.traiter('wa-1', '/t préparer mon message pour demain', suivant());
         const avant = await appel('GET', '/api/rappels?a_transferer=1');
         expect(avant.status).toBe(200);
-        const r = avant.json.data.find((x) => x.titre === 'préparer mon message');
+        const r = avant.json.data.find((x) => x.titre === 'préparer mon message pour demain');
         expect(r).toMatchObject({ source: 'telecommande', statut: 'a-faire', transfere_le: null });
 
         const ack = await appel('POST', `/api/rappels/${r.id}/transfere`);
@@ -209,6 +209,26 @@ describe('télécommande — exécution, journal et API', () => {
         } finally {
             espion.mockRestore();
         }
+    });
+
+    it('effacer le journal le masque sans rien supprimer : une commande effacée n\'est jamais réexécutée', async () => {
+        const t0 = suivant();
+        await telecommande.traiter('wa-1', '/t effacée bientôt', t0);
+        const avant = await appel('GET', '/api/telecommande/commandes?limite=5');
+        expect(avant.json.total).toBeGreaterThan(0);
+        const efface = await appel('DELETE', '/api/telecommande/commandes');
+        expect(efface.json.data.masquees).toBe(avant.json.total);
+        expect(await appel('GET', '/api/telecommande/commandes')).toMatchObject({ json: { data: [], total: 0 } });
+        // Revue juste après (deux pages, ou l'aperçu) : toujours reconnue, pas réexécutée.
+        expect(await telecommande.traiter('wa-1', '/t effacée bientôt', new Date(t0.getTime() + 20000))).toEqual({ doublon: true });
+        const { rows } = await db.pool.query('SELECT COUNT(*) AS n FROM rappels WHERE titre = $1', ['effacée bientôt']);
+        expect(Number(rows[0].n)).toBe(1);
+        // Les suivantes réapparaissent.
+        await telecommande.traiter('wa-1', '/t après effacement', suivant());
+        expect((await appel('GET', '/api/telecommande/commandes')).json).toMatchObject({ total: 1, data: [expect.objectContaining({ texte: '/t après effacement' })] });
+        // Effacer un journal vide ne fait rien.
+        await appel('DELETE', '/api/telecommande/commandes');
+        expect((await appel('DELETE', '/api/telecommande/commandes')).json.data.masquees).toBe(0);
     });
 
     describe('rattrapage et reprise', () => {
