@@ -46,13 +46,72 @@ describe('télécommande — /devis', () => {
     });
 
     it('erreurs lisibles plutôt qu\'un devis deviné', () => {
-        expect(analyser('/devis Koné trois pagnes 45000', MAINTENANT)).toMatchObject({ ok: false, commande: 'devis', erreur: expect.stringContaining('Aucun article') });
+        expect(analyser('/devis Koné belles pagnes 45000', MAINTENANT)).toMatchObject({ ok: false, commande: 'devis', erreur: expect.stringContaining('Aucun article') });
         expect(analyser('/devis Koné 3 pagnes wax', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('Montant introuvable') });
         expect(analyser('/devis Koné 3 45000', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('Syntaxe') });
         // Un montant au milieu d'un article : refusé, avec l'exemple.
         expect(analyser('/devis Koné 3 pagnes 30000 rouges 45000', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('ressemble à un montant') });
         // Deuxième article sans montant.
         expect(analyser('/devis Koné 3 pagnes 45000 - 2 robes', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('Montant introuvable pour « 2 robes »') });
+    });
+});
+
+describe('télécommande — montants comme on les écrit (essai réel du 28/11/2026)', () => {
+    const SITE = { ok: true, commande: 'devis', client: 'Belione groupe', lignes: [{ description: 'site e-commerce', qty: 1, price: 1500000 }], total: 1500000 };
+
+    it.each([
+        '/d Belione groupe un site e-commerce de 1M500',
+        '/d Belione groupe 1 site e-commerce de 1M500',
+        '/d Belione groupe 1 site e-commerce de 1.500.000 CFA',
+        '/d Belione groupe 1 site e-commerce de 1.500.000',
+    ])('« %s » : un site e-commerce à 1 500 000', (texte) => {
+        expect(analyser(texte, MAINTENANT)).toEqual(SITE);
+    });
+
+    it.each([
+        ['30000', 30000], ['30.000', 30000], ['30,000', 30000], ['30 000', 30000], ['30000,', 30000],
+        ['30k', 30000], ['30K', 30000], ['30 k', 30000], ['30 mille', 30000], ['2k5', 2500], ['deux mille', 2000],
+        ['30000f', 30000], ['30000F', 30000], ['30000 F', 30000], ['30 000 F', 30000], ['30000 FCFA', 30000],
+        ['30000 F CFA', 30000], ['30000 francs CFA', 30000], ['30000 XOF', 30000], ['30000fcfa', 30000],
+        ['1M500', 1500000], ['1m5', 1500000], ['1M250', 1250000], ['1,5M', 1500000], ['1.5 M', 1500000],
+        ['1 million', 1000000], ['1 million 500 mille', 1500000], ['1 million 500 000', 1500000],
+        ['1 500 000', 1500000], ['1 500 000 FCFA', 1500000],
+    ])('montant « %s » → %d', (montant, attendu) => {
+        expect(analyser(`/d Koné 1 site ${montant}`, MAINTENANT)).toMatchObject({ ok: true, client: 'Koné', total: attendu, lignes: [{ description: 'site', qty: 1 }] });
+    });
+
+    it.each([
+        '/d Koné 15 pagnes à 2000', '/d Koné 15 pagnes a 2000', '/d Koné 15 pagnes x 2000', '/d Koné 15 pagnes PU 2000',
+        '/d Koné 15 pagnes 2000 l\'unité', '/d Koné 15 pagnes 2000 l’unité', '/d Koné 15 pagnes 2000 la pièce',
+        '/d Koné 15 pagnes 2000 chacun', '/d Koné 15 pagnes 2000/u',
+    ])('prix à l\'unité : « %s » → 15 × 2 000 = 30 000', (texte) => {
+        expect(analyser(texte, MAINTENANT)).toEqual({ ok: true, commande: 'devis', client: 'Koné', lignes: [{ description: 'pagnes', qty: 15, price: 2000 }], total: 30000 });
+    });
+
+    it('sans « à » ni « l\'unité », le montant reste le total de l\'article ; les deux se mélangent', () => {
+        expect(analyser('/d Koné 15 pagnes 30000', MAINTENANT)).toMatchObject({ lignes: [{ qty: 15, price: 2000 }], total: 30000 });
+        expect(analyser('/d Koné 15 pagnes de 30000', MAINTENANT)).toMatchObject({ lignes: [{ description: 'pagnes', price: 2000 }], total: 30000 });
+        expect(analyser('/d Koné 15 pagnes au prix de 30000', MAINTENANT)).toMatchObject({ lignes: [{ description: 'pagnes', price: 2000 }], total: 30000 });
+        expect(analyser('/d Koné 15 pagnes à 2000 - 4 robes 15000', MAINTENANT)).toMatchObject({ total: 45000, lignes: [{ price: 2000 }, { price: 3750 }] });
+    });
+
+    it('client et premier article : nombres en lettres, mots devant le nom, « m » de longueur', () => {
+        expect(analyser('/devis Koné trois pagnes 45000', MAINTENANT)).toMatchObject({ ok: true, client: 'Koné', lignes: [{ description: 'pagnes', qty: 3, price: 15000 }] });
+        expect(analyser('/d Les Deux Frères 3 sacs 15000', MAINTENANT)).toMatchObject({ client: 'Les Deux Frères', lignes: [{ description: 'sacs', qty: 3 }] });
+        expect(analyser('/d Koné un sac 5000 2 robes 10000', MAINTENANT)).toMatchObject({ client: 'Koné', total: 15000, lignes: [{ description: 'sac', qty: 1 }, { description: 'robes', qty: 2 }] });
+        expect(analyser('/d Groupe Un 1 site 5000', MAINTENANT)).toMatchObject({ client: 'Groupe Un', lignes: [{ description: 'site', qty: 1 }] });
+        expect(analyser('/d pour Koné 2 robes 5000', MAINTENANT)).toMatchObject({ client: 'Koné' });
+        expect(analyser('/d Koné 2 m de tissu 5000', MAINTENANT)).toMatchObject({ lignes: [{ description: 'm de tissu', qty: 2 }], total: 5000 });
+    });
+
+    it('ambigu : refusé avec une explication, jamais deviné', () => {
+        // « 1 million 500 » : 1 000 500 ou 1 500 000 ?
+        expect(analyser('/d Koné 1 site 1 million 500', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('« 1 million » ressemble à un montant') });
+        // « 4K » dans le nom de l'article : les guillemets le protègent.
+        expect(analyser('/d Koné 1 TV 4K 300000', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('guillemets') });
+        expect(analyser('/d Koné 1 "TV 4K" 300000', MAINTENANT)).toMatchObject({ ok: true, lignes: [{ description: 'TV 4K', price: 300000 }] });
+        // Montant introuvable : l'erreur rappelle les formats acceptés.
+        expect(analyser('/d Koné 1 site e-commerce', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('1M500') });
     });
 });
 
@@ -91,6 +150,16 @@ describe('télécommande — /rdv et /tache', () => {
         expect(local(analyser('/tache relancer Awa à 11h', MAINTENANT).echeance)).toBe('29/11/2026 11:00');
         expect(local(analyser('/tache relancer Awa 18h', MAINTENANT).echeance)).toBe('28/11/2026 18:00');
         expect(analyser('/tache ranger le stock', MAINTENANT)).toEqual({ ok: true, commande: 'tache', texte: 'ranger le stock', echeance: null });
+    });
+
+    it('/tache : le mot qui annonçait la date n\'entre pas dans le texte (essai réel du 28/11/2026)', () => {
+        const r = analyser('/t préparer mon message pour demain', MAINTENANT);
+        expect(r).toMatchObject({ ok: true, texte: 'préparer mon message' });
+        expect(local(r.echeance)).toBe('29/11/2026 9:00');
+        expect(analyser('/t relancer Awa à 11h', MAINTENANT)).toMatchObject({ texte: 'relancer Awa' });
+        expect(analyser('/t livrer Koné pour le 30/11', MAINTENANT)).toMatchObject({ texte: 'livrer Koné' });
+        // Sans date, rien n'est retiré.
+        expect(analyser('/t faire les crea pour Belione', MAINTENANT)).toMatchObject({ texte: 'faire les crea pour Belione', echeance: null });
     });
 });
 

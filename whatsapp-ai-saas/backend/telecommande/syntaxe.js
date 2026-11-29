@@ -5,7 +5,7 @@
  * Module pur : aucune dépendance, aucune écriture. Il transforme un texte en
  * une commande structurée, ou en une erreur lisible par le commercial.
  *
- *   /devis <client> <quantité> <article…> <montant total>
+ *   /devis <client> <quantité> <article…> <montant>, articles répétés
  *   /client <nom…> <téléphone>
  *   /rdv <client> <quand> [objet…]
  *   /tache <texte…> [quand]
@@ -36,16 +36,147 @@ function decouper(texte) {
     return mots;
 }
 
-/** 45000, 45.000, 45,000, 45k, 45000f, 45000fcfa → 45000 ; sinon null. */
-function lireMontant(mot) {
-    const m = /^(\d{1,3}(?:[.,]\d{3})+|\d+)(k)?(?:f|fcfa|cfa)?$/i.exec(mot);
-    if (!m) return null;
-    const base = Number(m[1].replace(/[.,]/g, ''));
-    return m[2] ? base * 1000 : base;
-}
+/**
+ * Mot comparable : minuscules, sans accents, apostrophe droite, sans la
+ * ponctuation finale (« 30000, » → « 30000 », « À » → « a »). Sert aux
+ * comparaisons seulement : les noms d'articles gardent leur graphie.
+ */
+const normaliser = (mot) => String(mot ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/’/g, '\'').replace(/[,;:!?)]+$/, '').replace(/(\d)\.$/, '$1');
+
+// Quantités en lettres : « un site », « deux robes ».
+const NOMBRES = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, douze: 12, quinze: 15, vingt: 20 };
 
 function lireQuantite(mot) {
-    return /^\d{1,4}$/.test(mot) ? Number(mot) : null;
+    if (/^\d{1,4}$/.test(mot)) return Number(mot);
+    return NOMBRES[normaliser(mot)] ?? null;
+}
+
+/*
+ * Montants, tels que les écrivent les commerçants en FCFA (retour d'essai du
+ * 28/11/2026 : « 1M500 » et « 1.500.000 CFA » étaient refusés) :
+ *   30000 · 30.000 · 30,000 · 30 000 · 30k · 30 mille · 2k5 (2 500)
+ *   1M500 · 1m5 · 1,5M · 1.5 M · 1 million · 1 million 500 mille
+ *   suivis ou non de la devise : F, FCFA, F CFA, francs, XOF.
+ * En mot séparé, seul « M » majuscule vaut million : « 2 m de tissu » est une longueur.
+ */
+const MULTIPLICATEURS = { k: 1e3, mille: 1e3, m: 1e6, million: 1e6, millions: 1e6 };
+const DEVISES = new Set(['f', 'fr', 'frs', 'fcfa', 'cfa', 'xof', 'franc', 'francs', '₣', 'f.cfa']);
+// Prix à l'unité, après le montant : « 2000 l'unité », « 2000 la pièce », « 2000 chacun ».
+const UNITAIRE_APRES = [['l\'unite'], ['l\'un'], ['l\'une'], ['la', 'piece'], ['par', 'piece'], ['par', 'unite'],
+    ['piece'], ['chacun'], ['chacune'], ['/u'], ['pu'], ['p.u'], ['p.u.'], ['unitaire']];
+// … ou avant : « 15 pagnes à 2000 » (« a » sans accent, au clavier du
+// téléphone), « 15 pagnes x 2000 », « PU 2000 ».
+const UNITAIRE_AVANT = [['a'], ['x'], ['×'], ['*'], ['pu'], ['p.u'], ['p.u.'], ['prix', 'unitaire']];
+// Mots entre l'article et son montant, retirés du nom de l'article :
+// « 1 site e-commerce de 1M500 » donne l'article « site e-commerce ».
+const LIAISONS = new Set(['de', 'du', 'd\'', 'pour', 'au', 'aux', 'prix', 'total', 'soit', 'montant', '=', '@', '']);
+const FORMATS = 'Montants acceptés : 30000, 30 000, 30.000, 30k, 1M500, 1,5M, avec ou sans FCFA.';
+
+const RE_MONTANT = /^(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)(k|m|mille|millions?)?(\d*)(f\.cfa|fcfa|cfa|xof|frs|fr|francs?|f|₣)?(\/(?:u|unite|piece|pce|pc))?$/;
+
+/** Un mot : « 1M500 », « 30.000f », « 2000/u »… → { valeur, … } ; sinon null. */
+function jeton(mot) {
+    const m = RE_MONTANT.exec(normaliser(mot));
+    if (!m) return null;
+    const [, n, mult, decimales, devise, parUnite] = m;
+    let valeur;
+    if (mult) {
+        // Avec un multiplicateur, la virgule ou le point est décimal : 1,5M.
+        // « 1M500 » se lit 1,500 M ; seuls k et m prennent des chiffres après.
+        if (decimales && (!/^[km]$/.test(mult) || /\D/.test(n))) return null;
+        if ((n.match(/\D/g) || []).length > 1) return null;
+        valeur = (decimales ? Number(`${n}.${decimales}`) : Number(n.replace(',', '.'))) * MULTIPLICATEURS[mult];
+    } else {
+        if (decimales) return null;
+        valeur = /^\d{1,3}(?:[.,]\d{3})+$/.test(n) ? Number(n.replace(/[.,]/g, '')) : Number(n.replace(',', '.'));
+    }
+    if (!Number.isFinite(valeur)) return null;
+    return { valeur, explicite: Boolean(mult || devise || parUnite), unitaire: Boolean(parUnite) };
+}
+
+/** Longueur de la plus longue expression de `phrases` qui commence à mots[i], ou 0. */
+function phraseA(mots, i, phrases) {
+    let long = 0;
+    for (const p of phrases) {
+        if (p.length > long && p.every((w, k) => normaliser(mots[i + k]) === w)) long = p.length;
+    }
+    return long;
+}
+
+/** Longueur de la plus longue expression de `phrases` qui termine `mots`, ou 0. */
+const phraseEnFin = (mots, phrases) => phrases.reduce((long, p) => (p.length > long && p.length <= mots.length
+    && phraseA(mots, mots.length - p.length, [p]) ? p.length : long), 0);
+
+/** Nombre entier sans suffixe, milliers éventuellement séparés par des espaces : « 500 000 ». */
+function lireEntier(mots, i) {
+    if (!/^\d{1,3}$/.test(mots[i] || '')) return /^\d+$/.test(mots[i] || '') ? { valeur: Number(mots[i]), fin: i + 1 } : null;
+    let brut = mots[i];
+    let j = i + 1;
+    while (/^\d{3}$/.test(mots[j] || '')) brut += mots[j++];
+    return { valeur: Number(brut), fin: j };
+}
+
+/**
+ * Montant qui commence à mots[i], sur un ou plusieurs mots.
+ * @returns {{ valeur: number, fin: number, explicite: boolean, unitaire: boolean } | null}
+ *   `fin` : indice du premier mot après le montant ; `explicite` : écrit
+ *   comme un montant (suffixe, devise, milliers séparés), quelle que soit sa valeur.
+ */
+function lireMontant(mots, i) {
+    if (i >= mots.length) return null;
+    let j = i + 1;
+    let p;
+    const enLettres = NOMBRES[normaliser(mots[i])];
+    if (enLettres && /^(mille|millions?)$/.test(normaliser(mots[i + 1]))) {
+        p = { valeur: enLettres, explicite: false, unitaire: false }; // « deux mille », « un million »
+    } else {
+        // Milliers séparés par des espaces : « 30 000 », « 1 500 000 F ».
+        let brut = normaliser(mots[i]);
+        if (/^\d{1,3}$/.test(brut)) {
+            while (j < mots.length && /^\d{3}(?!\d)/.test(normaliser(mots[j])) && jeton(brut + normaliser(mots[j]))) {
+                const groupe = normaliser(mots[j]);
+                brut += groupe;
+                j++;
+                if (!/^\d{3}$/.test(groupe)) break; // groupe suffixé (« 000f ») : fin du nombre
+            }
+        }
+        p = jeton(brut);
+        if (!p) return null;
+    }
+    let { valeur, unitaire } = p;
+    let explicite = p.explicite || j > i + 1;
+    // Multiplicateur en mot séparé : « 30 mille », « 1,5 M », « 1 million ».
+    const motMult = mots[j] === 'M' ? 'm' : normaliser(mots[j]);
+    if (!p.explicite && motMult !== undefined && ['k', 'm', 'mille', 'million', 'millions'].includes(motMult)
+        && (motMult !== 'm' || mots[j] === 'M')) {
+        valeur *= MULTIPLICATEURS[motMult];
+        j++;
+        explicite = true;
+        // « 1 million 500 mille », « 1 million 500 000 ». Un « 500 » seul est
+        // ambigu : il reste hors du montant, et l'article est alors refusé.
+        const reste = MULTIPLICATEURS[motMult] === 1e6 ? lireEntier(mots, j) : null;
+        if (reste && normaliser(mots[reste.fin]) === 'mille' && reste.valeur < 1000) {
+            valeur += reste.valeur * 1000;
+            j = reste.fin + 1;
+        } else if (reste && reste.valeur >= 1000 && reste.valeur < 1e6) {
+            valeur += reste.valeur;
+            j = reste.fin;
+        }
+    }
+    // Devise écrite : « F », « FCFA », « F CFA », « francs CFA ».
+    for (let k = 0; k < 2 && DEVISES.has(normaliser(mots[j])); k++) { j++; explicite = true; }
+    if (valeur >= 100 || explicite) {
+        const u = phraseA(mots, j, UNITAIRE_APRES);
+        if (u) { j += u; unitaire = true; explicite = true; }
+    }
+    return { valeur: Math.round(valeur * 100) / 100, fin: j, explicite, unitaire };
+}
+
+/** Un montant en FCFA : 100 ou plus, ou écrit comme un montant (45k, 500 F). « 6 yards » n'en est pas un. */
+function estMontant(mots, i) {
+    const s = lireMontant(mots, i);
+    return s && (s.valeur >= 100 || s.explicite) ? s : null;
 }
 
 /** 8 à 15 chiffres, indicatif « + » accepté, séparateurs ignorés. */
@@ -134,25 +265,37 @@ function exiger(condition, message) {
 
 const SEPARATEURS = new Set([';', '-', '–', '—', '+']);
 const estSeparateur = (mot) => SEPARATEURS.has(mot);
-// Un montant en FCFA : 100 ou plus, ou suffixé (45k, 500f). Un nombre plus
-// petit dans un article (« 6 yards ») en fait partie.
-const estMontant = (mot) => {
-    const v = lireMontant(mot);
-    return v !== null && (v >= 100 || /[kf]|cfa$/i.test(mot)) ? v : null;
-};
-// Une ligne commence par une quantité suivie d'un mot qui n'est pas un montant.
-const debutDeLigne = (mots, i) => lireQuantite(mots[i] || '') !== null && i + 1 < mots.length
-    && !estSeparateur(mots[i + 1]) && estMontant(mots[i + 1]) === null;
+
+/**
+ * Une ligne commence par une quantité (en chiffres, ou « un », « deux »…)
+ * suivie d'un mot qui n'est ni un séparateur ni un montant. « 30 000 »,
+ * « 30 mille », « 1 million » et « 15000 F » sont des montants, pas des
+ * quantités ; « Groupe Un 1 site » : un nombre en lettres suivi d'un chiffre
+ * fait partie du nom.
+ */
+function debutDeLigne(mots, i) {
+    const mot = mots[i];
+    if (mot === undefined || i + 1 >= mots.length || lireQuantite(mot) === null) return false;
+    const suivant = mots[i + 1];
+    if (estSeparateur(suivant) || estMontant(mots, i + 1)) return false;
+    const s = lireMontant(mots, i);
+    if (s && s.fin > i + 1) return false;
+    if (!/^\d/.test(mot) && /^\d/.test(suivant)) return false;
+    return true;
+}
 
 const EXEMPLE_DEVIS = 'Exemple : /devis Koné 15 pagnes wax 30000 - 4 robes 15000';
 
 /**
- * Lignes d'un devis : <quantité> <article…> <montant de la ligne>, répétées.
+ * Lignes d'un devis : <quantité> <article…> <montant>, répétées.
  * Les séparateurs (- ; + retour à la ligne) sont facultatifs : l'aperçu de
  * WhatsApp remplace les retours à la ligne par des espaces. Une ligne se
  * termine sur un montant suivi de la fin, d'un séparateur ou d'une nouvelle
  * ligne. Retour d'essai du 28/11/2026 : « 15 pagnes wax 30000 - 4 robes 15000 »
  * donnait UN article « pagnes wax 30000 - 4 robes » à 15 000 FCFA, sans erreur.
+ *
+ * Le montant est le total de la ligne, sauf s'il est dit à l'unité :
+ * « 15 pagnes à 2000 », « 15 pagnes 2000 l'unité », « 15 pagnes x 2000 ».
  */
 function lireLignes(mots) {
     const lignes = [];
@@ -162,26 +305,44 @@ function lireLignes(mots) {
         const qte = lireQuantite(mots[i]);
         exiger(qte && qte > 0, `Quantité attendue au début de l'article ${lignes.length + 1}, trouvé « ${mots[i]} ». ${EXEMPLE_DEVIS}`);
         i++;
-        const article = [];
+        let article = [];
         let montant = null;
         while (i < mots.length && !estSeparateur(mots[i])) {
-            const v = estMontant(mots[i]);
-            const fin = i + 1 >= mots.length || estSeparateur(mots[i + 1]) || debutDeLigne(mots, i + 1);
-            if (v !== null && article.length && fin) { montant = v; i++; break; }
+            const s = article.length ? estMontant(mots, i) : null;
+            if (s && (s.fin >= mots.length || estSeparateur(mots[s.fin]) || debutDeLigne(mots, s.fin))) {
+                montant = s;
+                i = s.fin;
+                break;
+            }
             article.push(mots[i]);
             i++;
         }
         exiger(article.length, `Article manquant après la quantité ${qte}. ${EXEMPLE_DEVIS}`);
-        exiger(montant, `Montant introuvable pour « ${qte} ${article.join(' ')} » : terminez chaque article par son montant. ${EXEMPLE_DEVIS}`);
+        exiger(montant, `Montant introuvable pour « ${qte} ${article.join(' ')} » : terminez chaque article par son montant. ${FORMATS} ${EXEMPLE_DEVIS}`);
+        // Mots entre l'article et son montant : « de », « au prix de » sont
+        // retirés ; « à », « x », « PU » disent un prix à l'unité.
+        let unitaire = montant.unitaire;
+        for (;;) {
+            const u = phraseEnFin(article, UNITAIRE_AVANT);
+            if (u && article.length > u) { article = article.slice(0, -u); unitaire = true; continue; }
+            if (article.length > 1 && LIAISONS.has(normaliser(article[article.length - 1]))) { article = article.slice(0, -1); continue; }
+            break;
+        }
         // Un montant resté dans le nom de l'article : deux articles collés,
         // ou un montant mal placé. On refuse plutôt que de deviner.
-        const suspect = article.find((m) => estMontant(m) !== null);
-        exiger(!suspect, `« ${suspect} » ressemble à un montant au milieu de l'article « ${article.join(' ')} ». Séparez les articles par « - ». ${EXEMPLE_DEVIS}`);
+        for (let k = 0; k < article.length; k++) {
+            const s = estMontant(article, k);
+            exiger(!s, `« ${article.slice(k, s ? s.fin : k + 1).join(' ')} » ressemble à un montant au milieu de l'article « ${article.join(' ')} ». Séparez les articles par « - », ou mettez le nom de l'article entre guillemets. ${EXEMPLE_DEVIS}`);
+        }
+        const totalLigne = unitaire ? montant.valeur * qte : montant.valeur;
         // Prix unitaire non arrondi : le total de la ligne reste le montant dicté.
-        lignes.push({ description: article.join(' '), qty: qte, price: montant / qte });
+        lignes.push({ description: article.join(' '), qty: qte, price: totalLigne / qte });
     }
     return lignes;
 }
+
+// Mots qui précèdent parfois le client : « /devis pour Koné … ».
+const AVANT_CLIENT = new Set(['pour', 'a', 'chez', 'client']);
 
 const ANALYSEURS = {
     devis(mots) {
@@ -189,9 +350,19 @@ const ANALYSEURS = {
         // Le client s'arrête au premier début de ligne : « Mme Bamba 2 bazin 30000 ».
         let debut = 1;
         while (debut < mots.length && !debutDeLigne(mots, debut)) debut++;
+        // Un nombre en lettres peut appartenir au nom (« Les Deux Frères 3 sacs
+        // 15000 ») : si une quantité en chiffres suit sans montant entre les
+        // deux, c'est elle qui ouvre le premier article.
+        if (debut < mots.length && !/^\d/.test(mots[debut])) {
+            let k = debut + 1;
+            while (k < mots.length && !estMontant(mots, k) && !(/^\d/.test(mots[k]) && debutDeLigne(mots, k))) k++;
+            if (k < mots.length && !estMontant(mots, k)) debut = k;
+        }
         exiger(debut < mots.length, `Aucun article trouvé : il faut une quantité, un article et un montant. ${EXEMPLE_DEVIS}`);
         // Sans les séparateurs : « /devis kone⏎15 pagnes… » donne « kone ; 15 … ».
-        const client = mots.slice(0, debut).filter((m) => !estSeparateur(m)).join(' ');
+        const nom = mots.slice(0, debut).filter((m) => !estSeparateur(m));
+        while (nom.length > 1 && AVANT_CLIENT.has(normaliser(nom[0]))) nom.shift();
+        const client = nom.join(' ');
         exiger(client, `Client manquant avant le premier article. ${EXEMPLE_DEVIS}`);
         const lignes = lireLignes(mots.slice(debut));
         const total = lignes.reduce((s, l) => s + l.qty * l.price, 0);
@@ -230,7 +401,10 @@ const ANALYSEURS = {
     tache(mots, maintenant) {
         exiger(mots.length >= 1, 'Syntaxe : /tache <texte> [quand]. Exemple : /tache appeler le fournisseur demain 10h');
         const quand = lireQuand(mots, maintenant, true);
-        const texte = (quand ? mots.slice(0, mots.length - quand.utilises) : mots).join(' ');
+        const avant = quand ? mots.slice(0, mots.length - quand.utilises) : [...mots];
+        // « préparer mon message pour demain » : « pour » annonçait la date.
+        while (quand && avant.length > 1 && ['pour', 'a', 'le', 'au', 'd\'ici'].includes(normaliser(avant[avant.length - 1]))) avant.pop();
+        const texte = avant.join(' ');
         exiger(texte, 'Texte de la tâche manquant.');
         return { commande: 'tache', texte, echeance: quand ? quand.date.toISOString() : null };
     },

@@ -469,6 +469,13 @@ async function runInitDB() {
             'ALTER TABLE telecommande_commandes ADD COLUMN message_id TEXT',
             'ALTER TABLE telecommande_commandes ADD COLUMN envoye_le TEXT'
         ]);
+
+        // v16 (28/11/2026) : rappels remis à la page Tâches. Les tâches vivent
+        // dans le store de l'interface ; le backend y dépose les rappels,
+        // l'interface les importe puis acquitte (transfere_le).
+        await migrateTo(16, [
+            'ALTER TABLE rappels ADD COLUMN transfere_le TEXT'
+        ]);
         await synchroniserFonctionnalites(client);
 
         // Doit tourner après la création de toutes les tables, et avant que la

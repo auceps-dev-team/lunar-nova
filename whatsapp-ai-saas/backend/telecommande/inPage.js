@@ -62,10 +62,11 @@ function telecommandeInPage(sel) {
     // connaît pas, et rien d'antérieur à la mise en route de la télécommande.
     // Couvre les commandes envoyées pendant un arrêt, et les rafales que
     // l'aperçu de la liste, qui ne montre que le dernier message, ne voit pas.
+    // Rend vrai quand la conversation avec soi-même est ouverte.
     const transmis = new Set();
     const rattraper = () => {
         const panneau = sel.first(document, 'copilotMainPanel');
-        if (!panneau || !sel.first(panneau, 'selfChatHeader') || !sel.S.messageRow) return;
+        if (!panneau || !sel.first(panneau, 'selfChatHeader') || !sel.S.messageRow) return false;
         for (const ligne of panneau.querySelectorAll(sel.S.messageRow)) {
             const porteur = ligne.querySelector('[data-id]');
             const id = porteur && porteur.getAttribute('data-id');
@@ -80,6 +81,7 @@ function telecommandeInPage(sel) {
                 window.onSelfCommand(cmd, { id, quand: pre.getAttribute('data-pre-plain-text') });
             }
         }
+        return true;
     };
 
     // Référence au démarrage : la dernière commande déjà présente n'est pas
@@ -91,12 +93,17 @@ function telecommandeInPage(sel) {
     let dernier = lire();
     if (dernier && typeof window.onSelfBaseline === 'function') window.onSelfBaseline(dernier.texte);
     window.__tlc_poller = setInterval(() => {
-        rattraper();
+        const ouverte = rattraper();
         const etat = lire();
         if (!etat) return;
         if (dernier && etat.texte === dernier.texte && etat.heure === dernier.heure) return;
         const premiereApparition = !dernier;
         dernier = etat;
+        // Conversation ouverte : le rattrapage voit chaque message, avec son
+        // identifiant ; l'aperçu se tait. Mesuré le 28/11/2026 : les deux
+        // transmettaient le même message au même tick. L'aperçu reste suivi,
+        // pour ne rien rejouer une fois la conversation refermée.
+        if (ouverte) return;
         if (premiereApparition && !recente(etat.heure)) {
             if (typeof window.onSelfBaseline === 'function') window.onSelfBaseline(etat.texte);
             return;

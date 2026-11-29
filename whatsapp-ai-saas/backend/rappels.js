@@ -60,4 +60,30 @@ async function supprimer(id) {
     await db.pool.query('DELETE FROM rappels WHERE id = $1', [id]);
 }
 
-module.exports = { creer, lister, changerStatut, supprimer, STATUTS, SOURCES };
+/*
+ * Remise à la page Tâches. Les tâches vivent dans le store de l'interface
+ * (src/state/tasksSlice.js, persisté dans IndexedDB), que le backend ne peut
+ * pas écrire. Retour d'essai du 28/11/2026 : /t créait un rappel que la page
+ * Tâches ne montrait pas. Le backend dépose donc ; l'interface importe chaque
+ * rappel en tâche, puis acquitte. Un rappel acquitté ne revient plus, même si
+ * l'utilisateur supprime la tâche.
+ */
+
+/** Rappels à faire pas encore remis à la page Tâches, du plus ancien au plus récent. */
+async function aTransferer() {
+    await db.initDB();
+    const { rows } = await db.pool.query("SELECT * FROM rappels WHERE transfere_le IS NULL AND statut = 'a-faire' ORDER BY id");
+    return rows;
+}
+
+async function marquerTransfere(id) {
+    await db.initDB();
+    const { rows } = await db.pool.query(
+        'UPDATE rappels SET transfere_le = COALESCE(transfere_le, $1) WHERE id = $2 RETURNING *',
+        [new Date().toISOString(), id]
+    );
+    if (!rows.length) throw erreur('Rappel introuvable.', 404);
+    return rows[0];
+}
+
+module.exports = { creer, lister, changerStatut, supprimer, aTransferer, marquerTransfere, STATUTS, SOURCES };

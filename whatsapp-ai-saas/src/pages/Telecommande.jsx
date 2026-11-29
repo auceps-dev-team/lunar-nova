@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { API_BASE_URL } from '../config';
 import useAppStore from '../store';
@@ -25,7 +26,6 @@ const Telecommande = ({ activeId }) => {
     const [antiseche, setAntiseche] = useState('');
     const showAppNotification = useAppStore((s) => s.showAppNotification);
     const [journal, setJournal] = useState([]);
-    const [rappels, setRappels] = useState([]);
     const [desactivee, setDesactivee] = useState(false);
     const [essai, setEssai] = useState('');
     const [resultatEssai, setResultatEssai] = useState(null);
@@ -45,8 +45,6 @@ const Telecommande = ({ activeId }) => {
         setAntiseche(e.data?.antiseche || '');
         const j = await (await fetch(`${API_BASE_URL}/api/telecommande/commandes?limite=30`)).json();
         setJournal(j.data || []);
-        const r = await fetch(`${API_BASE_URL}/api/rappels?statut=a-faire`);
-        setRappels(r.ok ? ((await r.json()).data || []) : []);
     }, []);
 
     useEffect(() => {
@@ -90,15 +88,6 @@ const Telecommande = ({ activeId }) => {
             body: JSON.stringify({ texte: essai }),
         });
         setResultatEssai(res.ok ? (await res.json()).data : { ok: false, erreur: t('tlcEchec') });
-    };
-
-    const marquerFait = async (id) => {
-        await fetch(`${API_BASE_URL}/api/rappels/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ statut: 'fait' }),
-        });
-        await charger();
     };
 
     const date = (iso) => (iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' }) : t('tlcSansDate'));
@@ -187,22 +176,10 @@ const Telecommande = ({ activeId }) => {
                 <button type="button" onClick={copierAntiseche} disabled={!antiseche} className="px-3 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90 disabled:opacity-50">{t('tlcCopier')}</button>
             </Carte>
 
-            <Carte titre={t('tlcRappels')}>
-                {rappels.length === 0 ? (
-                    <p className="text-sm text-gray-500 dark:text-gray-400">{t('tlcRappelsVide')}</p>
-                ) : (
-                    <ul className="divide-y divide-gray-100 dark:divide-gray-700">
-                        {rappels.map((r) => (
-                            <li key={r.id} className="py-2 flex items-center justify-between gap-4">
-                                <div className="min-w-0">
-                                    <p className="text-sm text-gray-900 dark:text-gray-100 truncate">{r.titre}</p>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400">{date(r.echeance)}</p>
-                                </div>
-                                <button type="button" onClick={() => marquerFait(r.id)} className="shrink-0 px-3 py-1.5 text-xs font-medium rounded-md border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">{t('tlcFait')}</button>
-                            </li>
-                        ))}
-                    </ul>
-                )}
+            {/* Une seule liste de tâches : la page Tâches (retour d'essai du 28/11/2026). */}
+            <Carte titre={t('tlcTachesTitre')}>
+                <p className="text-sm text-gray-600 dark:text-gray-300">{t('tlcTachesInfo')}</p>
+                <Link to="/tasks" className="inline-block mt-3 text-sm font-medium text-primary hover:underline">{t('tlcOuvrirTaches')}</Link>
             </Carte>
 
             <Carte titre={t('tlcJournal')}>

@@ -137,6 +137,34 @@ describe('télécommande — rattrapage dans la conversation ouverte', () => {
         ]);
     });
 
+    // Mesuré le 28/11/2026 : conversation ouverte, le même message partait par
+    // le rattrapage ET par l'aperçu de la liste, au même tick.
+    it('conversation ouverte : l\'aperçu se tait, chaque message n\'est transmis qu\'une fois ; refermée, l\'aperçu reprend sans rien rejouer', async () => {
+        const transmises = [];
+        window.onSelfCommand = (texte, meta) => transmises.push({ texte, meta: meta || null });
+        afficher(ligneSoi('rien', 'Hier'));
+        document.body.insertAdjacentHTML('beforeend', `<div id="main"><header><span title="Awa">Awa</span><span data-testid="you-label">(vous)</span></header><div id="fil"></div></div>`);
+        lancer();
+        await vi.advanceTimersByTimeAsync(2000);
+
+        const texte = '/d Fofana 15 pagnes wax 30000 - 4 robes 15000';
+        document.getElementById('fil').insertAdjacentHTML('beforeend', message2026('3EB0N1', texte, '14:00', true));
+        changerSoi(texte, '14:00');
+        await vi.advanceTimersByTimeAsync(2000);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(transmises).toEqual([{ texte, meta: { id: '3EB0N1', quand: '[14:00, 28/11/2026] Awa: ' } }]);
+
+        document.getElementById('main').remove();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(transmises).toHaveLength(1);
+        changerSoi('/t nouvelle tâche', '14:01');
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(transmises).toEqual([
+            { texte, meta: { id: '3EB0N1', quand: '[14:00, 28/11/2026] Awa: ' } },
+            { texte: '/t nouvelle tâche', meta: null },
+        ]);
+    });
+
     it('rien si la conversation ouverte n\'est pas celle avec soi-même', async () => {
         const transmises = [];
         window.onSelfCommand = (texte, meta) => transmises.push(meta);

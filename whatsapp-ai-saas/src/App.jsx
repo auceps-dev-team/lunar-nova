@@ -36,6 +36,7 @@ import { useGlobalOrderListener } from './hooks/useGlobalOrderListener';
 import useAppStore from './store';
 import { API_BASE_URL } from './config';
 import useTelecommandeVeille from './hooks/useTelecommandeVeille';
+import useRappelsVersTaches from './hooks/useRappelsVersTaches';
 import './styles/global.css';
 
 function AppContent() {
@@ -61,6 +62,8 @@ function AppContent() {
   const fetchInvoices = useAppStore(state => state.fetchInvoices);
   // Télécommande de poche (arsenal 01) : notifie chaque commande reçue, sur toutes les pages.
   useTelecommandeVeille();
+  // Tâches et rendez-vous envoyés du téléphone (/t, /r) : importés dans la page Tâches.
+  useRappelsVersTaches();
   const [showPostUpdateModal, setShowPostUpdateModal] = useState(null);
 
 

@@ -1,8 +1,9 @@
 /**
  * Rappels datés (fonctionnalité `taches` du Marketplace).
  *
- * GET    /api/rappels        ?statut=a-faire|fait
- * PUT    /api/rappels/:id    { statut: 'a-faire' | 'fait' }
+ * GET    /api/rappels                 ?statut=a-faire|fait, ou ?a_transferer=1
+ * PUT    /api/rappels/:id             { statut: 'a-faire' | 'fait' }
+ * POST   /api/rappels/:id/transfere   remis à la page Tâches (voir rappels.js)
  * DELETE /api/rappels/:id
  *
  * Les rappels sont créés par les logiciels qui en produisent (télécommande,
@@ -26,7 +27,16 @@ router.use(async (req, res, next) => {
 
 router.get('/', async (req, res) => {
     try {
-        res.json({ status: 'success', data: await rappels.lister({ statut: req.query.statut }) });
+        const data = req.query.a_transferer ? await rappels.aTransferer() : await rappels.lister({ statut: req.query.statut });
+        res.json({ status: 'success', data });
+    } catch (e) {
+        res.status(e.statusCode || 500).json({ error: e.message });
+    }
+});
+
+router.post('/:id/transfere', async (req, res) => {
+    try {
+        res.json({ status: 'success', data: await rappels.marquerTransfere(Number(req.params.id)) });
     } catch (e) {
         res.status(e.statusCode || 500).json({ error: e.message });
     }

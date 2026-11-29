@@ -294,6 +294,7 @@
         "api": [
           "GET /api/rappels",
           "PUT /api/rappels/:id",
+          "POST /api/rappels/:id/transfere",
           "DELETE /api/rappels/:id"
         ],
         "mcp": [],
