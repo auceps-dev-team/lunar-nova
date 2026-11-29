@@ -62,16 +62,30 @@ beforeEach(async () => {
 });
 
 describe('retour sur le téléphone — texte de la réponse', () => {
-    it('rien si tout a réussi ; sinon « ❌ » et la raison, jamais une commande (pas de boucle)', () => {
+    // Mesuré le 29/11/2026 à 21:53 : WhatsApp affiche l'emoji en image, absente
+    // du texte relu ; « ❌ /elamp : … » a été relue « /elamp : … » et exécutée
+    // comme deux commandes. La réponse doit rester sans « / » en tête, emoji ou pas.
+    it('rien si tout a réussi ; sinon « ❌ » puis des MOTS : avec ou sans l\'emoji, jamais une commande', () => {
         expect(retour.texteReponse(OK)).toBeNull();
         const t = retour.texteReponse(ERREUR);
-        expect(t).toBe('❌ /Elamp : Commande inconnue : /Elamp. Vouliez-vous écrire « /d Elamp groupe 1 site 1M » ?');
-        // Relue par le relevé dans la conversation avec soi-même : ni commande, ni analyse réussie.
-        expect(extraireCommande(t)).toBeNull();
-        expect(analyser(t).ok).toBe(false);
+        expect(t).toBe('❌ Commande refusée. /Elamp : Commande inconnue : /Elamp. Vouliez-vous écrire « /d Elamp groupe 1 site 1M » ?');
+        for (const relue of [t, t.replace('❌', ''), t.replace('❌', ' ')]) {
+            expect(extraireCommande(relue)).toBeNull();
+            expect(analyser(relue).ok).toBe(false);
+        }
         const plusieurs = retour.texteReponse([...OK, ...ERREUR, { statut: 'erreur', texte: '/d Koffi 1 offre', erreur: 'Montant introuvable' }]);
-        expect(plusieurs).toMatch(/^❌ 2 commande\(s\) sur 3 refusée\(s\)\. \/Elamp : .* · \/d : Montant introuvable$/);
+        expect(plusieurs).toMatch(/^❌ 2 commandes sur 3 refusées\. \/Elamp : .* · \/d : Montant introuvable$/);
+        expect(extraireCommande(plusieurs.replace('❌', ''))).toBeNull();
         expect(retour.texteReponse([{ statut: 'erreur', texte: '/d x', erreur: 'y'.repeat(1000) }]).length).toBeLessThanOrEqual(400);
+    });
+
+    it('une réponse envoyée est reconnue une heure, avec ou sans son emoji', () => {
+        const t = retour.texteReponse(ERREUR);
+        retour.noterEnvoi(t, 1000);
+        expect(retour.estUneReponse(t, 2000)).toBe(true);
+        expect(retour.estUneReponse(t.replace('❌', ''), 2000)).toBe(true);
+        expect(retour.estUneReponse('/d Koné 2 robes 10000', 2000)).toBe(false);
+        expect(retour.estUneReponse(t, 1000 + 3_600_001)).toBe(false);
     });
 });
 
@@ -98,9 +112,10 @@ describe('retour sur le téléphone — gestes', () => {
         expect(page.gestes.filter((g) => g[1] === 'deplacer').length).toBeGreaterThanOrEqual(9);
     });
 
-    it('commande refusée : tape la réponse par petits morceaux, l\'envoie par Entrée', async () => {
+    it('commande refusée : tape la réponse par petits morceaux, l\'envoie par Entrée, et s\'en souvient', async () => {
         const page = fausseePage();
         expect(await retour.planifier(job(ERREUR), options(page))).toEqual({ fait: 'réponse' });
+        expect(retour.estUneReponse(retour.texteReponse(ERREUR))).toBe(true);
         expect(saisi(page)).toBe(retour.texteReponse(ERREUR));
         const morceaux = page.gestes.filter((g) => g[0] === 'saisir').map((g) => g[1]);
         expect(morceaux.length).toBeGreaterThan(10);

@@ -226,6 +226,10 @@ function traiter(instanceId, texte, maintenant = new Date(), meta = null) {
 async function traiterSeul(instanceId, texte, maintenant, meta) {
     const brut = String(texte || '').trim().slice(0, LONGUEUR_MAX);
     await db.initDB();
+    // Une réponse envoyée par WaCopilote (retour sur le téléphone), relue dans
+    // la conversation avec soi-même, n'est jamais une commande. Mesuré le
+    // 29/11/2026 : sans cette garde, la réponse a été exécutée comme deux commandes.
+    if (retour.estUneReponse(brut)) return { ignoree: 'réponse de WaCopilote' };
     let envoyeLe = null;
     if (meta && meta.id) {
         const r = await filtrerRattrapage(brut, meta, maintenant);

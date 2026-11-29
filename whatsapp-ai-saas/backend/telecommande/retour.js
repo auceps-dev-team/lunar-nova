@@ -46,14 +46,37 @@ async function definirActif(on) {
 
 /**
  * Texte de la réponse, ou null si toutes les commandes du message ont réussi.
- * Ne commence jamais par « / ».
+ *
+ * Mesuré le 29/11/2026 à 21:53 : WhatsApp affiche un emoji en image
+ * (<img alt="❌">), absente du texte relu. La réponse « ❌ /elamp : … » a été
+ * relue « /elamp : … », donc comme une commande, et découpée en deux. Après
+ * l'emoji viennent donc toujours des MOTS : sans l'emoji, la réponse ne
+ * commence pas par « / » non plus.
  */
 function texteReponse(entrees) {
     const refusees = entrees.filter((e) => e.statut !== 'ok');
     if (!refusees.length) return null;
     const detail = refusees.map((e) => `${String(e.texte || '').split(/\s+/)[0]} : ${cle(e.erreur).slice(0, 220)}`).join(' · ');
-    const tete = entrees.length > 1 ? `❌ ${refusees.length} commande(s) sur ${entrees.length} refusée(s). ` : '❌ ';
+    const tete = entrees.length > 1
+        ? `❌ ${refusees.length} commandes sur ${entrees.length} refusées. `
+        : '❌ Commande refusée. ';
     return cle(tete + detail).slice(0, REPONSE_MAX);
+}
+
+// Réponses envoyées dans l'heure : relues dans la conversation avec soi-même,
+// elles ne sont jamais traitées comme des commandes (troisième garde, voir
+// service.js), quelle que soit la façon dont WhatsApp affiche l'emoji.
+const signature = (t) => cle(t).replace(/^[^\p{L}\p{N}/]+/u, '');
+let envoyees = [];
+
+function noterEnvoi(texte, t = Date.now()) {
+    envoyees = [...envoyees.filter((e) => t - e.t < HEURE_MS), { s: signature(texte), t }].slice(-50);
+}
+
+/** Vrai si `texte` est une réponse envoyée par WaCopilote dans l'heure. */
+function estUneReponse(texte, t = Date.now()) {
+    const s = signature(texte);
+    return envoyees.some((e) => t - e.t < HEURE_MS && e.s === s);
 }
 
 /** Rythme humain ; `attendre` et `hasard` sont remplacés dans les tests. */
@@ -142,6 +165,8 @@ async function executerRetour(job, { page, r, paquet }) {
             if (!composeur) return { ignore: 'composeur absent' };
             await cliquer(page, pos, composeur, r);
             await r.pause(300, 700);
+            // Noté AVANT l'envoi : le relevé peut la relire dès qu'elle part.
+            noterEnvoi(reponse);
             await taper(page, reponse, r);
             await r.pause(400, 900);
             await page.touche('Entree');
@@ -197,6 +222,6 @@ function planifier(job, options) {
     return tour;
 }
 
-const __reinitialiserPourTests = () => { file = Promise.resolve(); faits = []; };
+const __reinitialiserPourTests = () => { file = Promise.resolve(); faits = []; envoyees = []; };
 
-module.exports = { planifier, actif, definirActif, texteReponse, CLE_RETOUR, MAX_PAR_HEURE, __reinitialiserPourTests };
+module.exports = { planifier, actif, definirActif, texteReponse, estUneReponse, noterEnvoi, CLE_RETOUR, MAX_PAR_HEURE, __reinitialiserPourTests };

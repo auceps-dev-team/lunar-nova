@@ -33,6 +33,8 @@ function reperesRetour(sel, demande, arg) {
         for (let n = marcheur.nextNode(); n; n = marcheur.nextNode()) {
             if (n.nodeType === 1) {
                 if (n.tagName === 'BR') morceaux.push(' ');
+                // Emoji en image : même lecture que le relevé (inPage.js).
+                else if (n.tagName === 'IMG' && n.getAttribute('alt')) morceaux.push(n.getAttribute('alt'));
                 continue;
             }
             if (n.parentElement && n.parentElement.closest('svg')) continue;
