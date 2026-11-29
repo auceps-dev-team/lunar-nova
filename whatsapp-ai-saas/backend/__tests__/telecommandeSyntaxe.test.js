@@ -205,3 +205,57 @@ describe('télécommande — horodatage des messages (data-pre-plain-text)', () 
         expect(lireHorodatage(null)).toBeNull();
     });
 });
+
+// Essai réel du 29/11/2026 : messages exacts envoyés depuis le téléphone.
+describe('télécommande — plusieurs commandes dans un message', () => {
+    const { decouperMessage } = require('../telecommande/syntaxe');
+    const TROIS_DEVIS = [
+        '/d Elamp group 1 offre de community manager 75k',
+        '/d Jelotia 1 site e-commerce 1M500',
+        '/d Koffi 1 Offre e-mail pro 25k',
+    ];
+
+    it('un /d par ligne : trois devis, même si les retours à la ligne ont été perdus', () => {
+        expect(decouperMessage(TROIS_DEVIS.join('\n'))).toEqual(TROIS_DEVIS);
+        expect(decouperMessage(TROIS_DEVIS.join(' '))).toEqual(TROIS_DEVIS);
+    });
+
+    it('après /d, un client par ligne : chaque ligne qui ne commence pas par une quantité est un autre devis', () => {
+        const message = '/d Elamp group 1 offre de community manager 75k\nJelotia 1 site e-commerce 1M500\nKoffi 1 Offre e-mail pro 25k';
+        const commandes = decouperMessage(message);
+        expect(commandes).toEqual(TROIS_DEVIS);
+        expect(commandes.map((c) => analyser(c, MAINTENANT))).toMatchObject([
+            { ok: true, client: 'Elamp group', total: 75000 },
+            { ok: true, client: 'Jelotia', total: 1500000 },
+            { ok: true, client: 'Koffi', total: 25000, lignes: [{ description: 'Offre e-mail pro' }] },
+        ]);
+    });
+
+    it('un devis puis une tâche ; un devis sur plusieurs lignes reste un seul devis', () => {
+        expect(decouperMessage('/d Koné 2 robes 10000\n/t rappeler Koné demain 10h')).toEqual(['/d Koné 2 robes 10000', '/t rappeler Koné demain 10h']);
+        expect(decouperMessage('/d Koné 2 robes 10000 /t rappeler Koné demain 10h')).toEqual(['/d Koné 2 robes 10000', '/t rappeler Koné demain 10h']);
+        const unSeul = decouperMessage('/d kone\n15 pagnes wax 30000\n- 4 robes 15000\nun sac 5000');
+        expect(unSeul).toHaveLength(1);
+        expect(analyser(unSeul[0], MAINTENANT)).toMatchObject({ ok: true, client: 'kone', total: 50000 });
+        // Une tâche sur deux lignes : la date de la seconde ligne est lue.
+        const tache = decouperMessage('/t finir le rapport\npour demain');
+        expect(tache).toHaveLength(1);
+        expect(analyser(tache[0], MAINTENANT)).toMatchObject({ texte: 'finir le rapport' });
+    });
+
+    it('ni une adresse, ni un « /u », ni un mot inconnu ne coupent la commande ; 20 commandes au plus', () => {
+        expect(decouperMessage('/t lire https://exemple.ci/devis demain')).toHaveLength(1);
+        expect(decouperMessage('/d Koné 15 pagnes 2000 /u')).toHaveLength(1);
+        expect(decouperMessage('bonjour')).toEqual([]);
+        // Commande mal tapée en début de ligne : une commande à part (refusée avec suggestion), pas un client « /Elamp ».
+        expect(decouperMessage('/d Koné 1 sac 5000\n/Elamp 1 site 1M')).toEqual(['/d Koné 1 sac 5000', '/Elamp 1 site 1M']);
+        expect(decouperMessage(Array.from({ length: 25 }, (_, k) => `/t tâche ${k}`).join('\n'))).toHaveLength(20);
+    });
+
+    it('commande inconnue : la plus proche, ou le « d » oublié (« /Elamp … ») ; sinon la liste', () => {
+        expect(analyser('/Elamp groupe 1 site e-commerce 1M', MAINTENANT).erreur).toContain('Vouliez-vous écrire « /d Elamp groupe 1 site e-commerce 1M » ?');
+        expect(analyser('/dvis Koné 1 pagne 1000', MAINTENANT).erreur).toContain('Vouliez-vous écrire /devis ?');
+        expect(analyser('/tach ranger', MAINTENANT).erreur).toContain('/tache');
+        expect(analyser('/facture X', MAINTENANT).erreur).toContain('Commandes : /devis');
+    });
+});

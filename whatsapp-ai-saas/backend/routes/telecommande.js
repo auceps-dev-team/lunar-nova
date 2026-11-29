@@ -75,7 +75,18 @@ router.get('/commandes', async (req, res) => {
 router.post('/essayer', (req, res) => {
     const texte = req.body && req.body.texte;
     if (typeof texte !== 'string' || !texte.trim()) return res.status(400).json({ error: 'texte manquant.' });
-    res.json({ status: 'success', data: telecommande.analyser(texte.slice(0, 2000)) });
+    const brut = texte.slice(0, 2000);
+    const commandes = telecommande.decouperMessage(brut);
+    if (commandes.length <= 1) return res.json({ status: 'success', data: telecommande.analyser(commandes[0] || brut) });
+    // Plusieurs commandes dans le message : chacune est vérifiée ; la première erreur est rendue.
+    const analyses = commandes.map((c) => telecommande.analyser(c));
+    const echec = analyses.find((a) => !a.ok);
+    res.json({ status: 'success', data: {
+        ok: !echec,
+        commande: analyses.map((a) => a.commande || '?').join(' + /'),
+        erreur: echec ? echec.erreur : undefined,
+        commandes: analyses,
+    } });
 });
 
 module.exports = router;

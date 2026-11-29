@@ -34,8 +34,9 @@ describe('db.js — migrations de schéma (SQLite en mémoire)', () => {
         // v13 : table `features` du Marketplace (28/11/2026, featuresMigration.test.js) ;
         // v14 : rappels datés et journal de la télécommande (arsenal 01, 28/11/2026) ;
         // v15 : identifiant et heure d'envoi des commandes, pour le rattrapage ;
-        // v16 : rappels remis à la page Tâches (transfere_le).
-        expect(v.rows[0].v).toBe(16);
+        // v16 : rappels remis à la page Tâches (transfere_le) ;
+        // v17 : message entier de la télécommande (plusieurs commandes par message).
+        expect(v.rows[0].v).toBe(17);
     });
 
     it.runIf(sqlite3Available)('detected_orders porte l\'origine de la commande, « text » par défaut (v10)', async () => {

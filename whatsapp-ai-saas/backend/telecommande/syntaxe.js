@@ -426,7 +426,8 @@ function analyser(texte, maintenant = new Date()) {
     const tape = m[1].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     const nom = RACCOURCIS[tape] || tape;
     if (!COMMANDES.includes(nom)) {
-        return { ok: false, erreur: `Commande inconnue : /${m[1]}. Commandes : ${COMMANDES.map((c) => '/' + c).join(', ')}.` };
+        const suggestion = suggerer(tape, m[1], m[2], maintenant);
+        return { ok: false, erreur: `Commande inconnue : /${m[1]}. ${suggestion || `Commandes : ${COMMANDES.map((c) => '/' + c).join(', ')}.`}` };
     }
     // Devis : retours à la ligne, « ; » et « + » isolés deviennent des
     // séparateurs d'articles (un « + » suivi d'un chiffre reste un indicatif).
@@ -437,6 +438,99 @@ function analyser(texte, maintenant = new Date()) {
         if (e instanceof ErreurSyntaxe) return { ok: false, commande: nom, erreur: e.message };
         throw e;
     }
+}
+
+/** Nombre de modifications d'une lettre pour passer de a à b (Levenshtein). */
+function distance(a, b) {
+    let precedente = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+        const ligne = [i];
+        for (let j = 1; j <= b.length; j++) {
+            ligne[j] = Math.min(precedente[j] + 1, ligne[j - 1] + 1, precedente[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        }
+        precedente = ligne;
+    }
+    return precedente[b.length];
+}
+
+/**
+ * Commande inconnue : la plus proche (« /dvis » → /devis), ou le « d »
+ * oublié. Essai réel du 29/11/2026 : « /Elamp groupe 1 site e-commerce 1M »
+ * était refusé sans piste ; il se lit comme un devis.
+ */
+function suggerer(tape, ecrit, reste, maintenant) {
+    if (tape.length >= 3) {
+        const proche = COMMANDES.find((c) => distance(tape, c) <= 2);
+        if (proche) return `Vouliez-vous écrire /${proche} ?`;
+    }
+    const devis = `/d ${ecrit} ${reste}`.trim();
+    if (analyser(devis, maintenant).ok) return `Vouliez-vous écrire « ${devis} » ?`;
+    return null;
+}
+
+// Un mot qui ouvre une commande : /devis, /d, /tâche, /? …
+function estJetonCommande(mot) {
+    const m = /^\/(\?|[a-zà-ÿ]+)$/i.exec(mot || '');
+    if (!m) return false;
+    const tape = m[1].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    return COMMANDES.includes(RACCOURCIS[tape] || tape);
+}
+
+const nomDeCommande = (texte) => {
+    const tape = String(texte).slice(1).split(/\s/)[0].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    return RACCOURCIS[tape] || tape;
+};
+
+// Une ligne qui continue un devis : elle commence par une quantité ou un
+// séparateur (« 4 robes 15000 », « - 4 robes 15000 »).
+const continueUnDevis = (ligne) => {
+    const premier = ligne.split(/\s+/)[0];
+    return /^\d/.test(premier) || lireQuantite(premier) !== null || estSeparateur(premier);
+};
+
+const MAX_COMMANDES = 20;
+
+/**
+ * Un message, une ou plusieurs commandes. Essai réel du 29/11/2026 : un
+ * « /d … » suivi d'un « /t … », ou un devis par client, dans le même message,
+ * échouaient en un seul devis refusé.
+ *   - Une commande commence une ligne, ou suit un espace (« … 75k /d Jelotia … » :
+ *     un message aplati garde ses commandes).
+ *   - Après /d, une ligne qui ne commence pas par une quantité est un autre
+ *     client : « Jelotia 1 site e-commerce 1M500 » devient « /d Jelotia … ».
+ *   - Toute autre ligne continue la commande en cours (un article, la fin d'une tâche).
+ * @param {string} texte le message, commençant par une commande
+ * @returns {string[]} au plus 20 commandes ; [] si le message n'en ouvre aucune
+ */
+function decouperMessage(texte) {
+    const commandes = [];
+    for (const brute of String(texte || '').split(/\r?\n/)) {
+        const ligne = brute.trim();
+        if (!ligne) continue;
+        // Morceaux de la ligne, coupés devant chaque mot de commande. En début
+        // de ligne, tout « /mot » ouvre une commande, même mal tapée : elle
+        // sera refusée avec une suggestion, au lieu de devenir un client
+        // « /Elamp ». Plus loin, seule une commande connue coupe (« 2000 /u »).
+        const mots = ligne.split(/\s+/);
+        const morceaux = [];
+        mots.forEach((mot, k) => {
+            const ouvre = k === 0 ? /^\/(\?|[a-zà-ÿ]+)$/i.test(mot) : estJetonCommande(mot);
+            if (ouvre || !morceaux.length) morceaux.push({ ouvre, mots: [mot] });
+            else morceaux[morceaux.length - 1].mots.push(mot);
+        });
+        for (const morceau of morceaux) {
+            const texteMorceau = morceau.mots.join(' ');
+            if (morceau.ouvre) {
+                commandes.push(texteMorceau);
+            } else if (commandes.length) {
+                const courante = commandes[commandes.length - 1];
+                if (nomDeCommande(courante) === 'devis' && !continueUnDevis(texteMorceau)) commandes.push(`/d ${texteMorceau}`);
+                else commandes[commandes.length - 1] = `${courante}\n${texteMorceau}`;
+            }
+            // Texte avant la première commande : ignoré (la commande ouvre le message).
+        }
+    }
+    return commandes.slice(0, MAX_COMMANDES);
 }
 
 /**
@@ -476,4 +570,4 @@ function lireHorodatage(prePlainText) {
     return d;
 }
 
-module.exports = { analyser, extraireCommande, lireHorodatage, COMMANDES, RACCOURCIS };
+module.exports = { analyser, decouperMessage, extraireCommande, lireHorodatage, COMMANDES, RACCOURCIS };
