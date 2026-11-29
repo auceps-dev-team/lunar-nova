@@ -946,5 +946,9 @@
   "tlcOuvrirTaches": "Open Tasks",
   "tacheRappelEcheance": "Due: {{quand}}",
   "tacheRappelSource": "Added automatically by WaCopilote",
-  "tacheRappelSource_telecommande": "Added from your phone (remote control)"
+  "tacheRappelSource_telecommande": "Added from your phone (remote control)",
+  "tlcRetourTitre": "Reply on your phone",
+  "tlcRetourInfo": "WaCopilote reacts 👍 to each message whose commands succeeded, and replies \"❌ …\" with the reason when a command is refused. Only in your chat with yourself, never while you are typing in WhatsApp, at most 20 times an hour.",
+  "tlcRetourAvertissement": "WaCopilote then acts in WhatsApp Web itself (clicks and typing, at a human pace). WhatsApp does not allow automation: limited to your chat with yourself, the risk is low, but it is not zero.",
+  "tlcRetourActiver": "Turn on replies on your phone"
 }

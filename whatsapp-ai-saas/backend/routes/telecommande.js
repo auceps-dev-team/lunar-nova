@@ -6,6 +6,7 @@
  * POST /api/telecommande/arreter    { instance_id }
  * GET  /api/telecommande/commandes  journal des commandes reçues (?limite=)
  * POST /api/telecommande/essayer    { texte } : analyse seule, rien n'est exécuté
+ * PUT  /api/telecommande/retour     { actif } : retour sur le téléphone (voir telecommande/retour.js)
  *
  * Fonctionnalité désactivée dans le Marketplace : 403 FEATURE_DISABLED, comme
  * le prévoit le ticket #30 pour toutes les routes.
@@ -67,6 +68,17 @@ router.post('/arreter', async (req, res) => {
 router.get('/commandes', async (req, res) => {
     try {
         res.json({ status: 'success', data: await telecommande.journal(req.query.limite) });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+router.put('/retour', async (req, res) => {
+    const actif = req.body && req.body.actif;
+    if (typeof actif !== 'boolean') return res.status(400).json({ error: 'actif (booléen) attendu.' });
+    try {
+        await telecommande.definirRetour(actif);
+        res.json({ status: 'success', data: { retourTelephone: actif } });
     } catch (e) {
         res.status(500).json({ error: e.message });
     }

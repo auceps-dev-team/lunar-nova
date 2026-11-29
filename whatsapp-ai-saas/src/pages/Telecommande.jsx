@@ -31,6 +31,7 @@ const Telecommande = ({ activeId }) => {
     const [resultatEssai, setResultatEssai] = useState(null);
     const [occupe, setOccupe] = useState(false);
     const [erreur, setErreur] = useState(null);
+    const [retour, setRetour] = useState(false);
 
     const charger = useCallback(async () => {
         const etat = await fetch(`${API_BASE_URL}/api/telecommande/etat`);
@@ -43,6 +44,7 @@ const Telecommande = ({ activeId }) => {
         setActives(e.data?.actives || []);
         setAide(e.data?.aide || []);
         setAntiseche(e.data?.antiseche || '');
+        setRetour(Boolean(e.data?.retourTelephone));
         const j = await (await fetch(`${API_BASE_URL}/api/telecommande/commandes?limite=30`)).json();
         setJournal(j.data || []);
     }, []);
@@ -93,6 +95,20 @@ const Telecommande = ({ activeId }) => {
     const date = (iso) => (iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' }) : t('tlcSansDate'));
 
     const resultat = (c) => messageCommande(c, t, i18n.language);
+
+    const basculerRetour = async () => {
+        try {
+            const res = await fetch(`${API_BASE_URL}/api/telecommande/retour`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ actif: !retour }),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            await charger();
+        } catch {
+            showAppNotification(t('tlcEchec'), 'error');
+        }
+    };
 
     const copierAntiseche = async () => {
         try {
@@ -174,6 +190,16 @@ const Telecommande = ({ activeId }) => {
                 </ol>
                 <pre className="text-xs whitespace-pre-wrap bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-lg p-3 text-gray-800 dark:text-gray-200 mb-3">{antiseche}</pre>
                 <button type="button" onClick={copierAntiseche} disabled={!antiseche} className="px-3 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90 disabled:opacity-50">{t('tlcCopier')}</button>
+            </Carte>
+
+            {/* Retour sur le téléphone (décision du 29/11/2026) : éteint par défaut. */}
+            <Carte titre={t('tlcRetourTitre')}>
+                <p className="text-sm text-gray-600 dark:text-gray-300">{t('tlcRetourInfo')}</p>
+                <p className="text-xs text-amber-700 dark:text-amber-400 mt-2">{t('tlcRetourAvertissement')}</p>
+                <label className="mt-3 flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-200 cursor-pointer">
+                    <input type="checkbox" checked={retour} onChange={basculerRetour} className="h-4 w-4 accent-primary" />
+                    {t('tlcRetourActiver')}
+                </label>
             </Carte>
 
             {/* Une seule liste de tâches : la page Tâches (retour d'essai du 28/11/2026). */}

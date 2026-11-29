@@ -946,5 +946,9 @@
   "tlcOuvrirTaches": "فتح المهام",
   "tacheRappelEcheance": "الموعد: {{quand}}",
   "tacheRappelSource": "أضافها WaCopilote تلقائيًا",
-  "tacheRappelSource_telecommande": "أُضيفت من هاتفك (التحكم عن بُعد)"
+  "tacheRappelSource_telecommande": "أُضيفت من هاتفك (التحكم عن بُعد)",
+  "tlcRetourTitre": "الرد على الهاتف",
+  "tlcRetourInfo": "يتفاعل WaCopilote بـ 👍 مع كل رسالة نُفّذت أوامرها، ويرد بـ «❌ …» مع السبب عند رفض أمر. في محادثتك مع نفسك فقط، ولا يفعل ذلك أبدًا أثناء كتابتك في واتساب، و20 مرة في الساعة على الأكثر.",
+  "tlcRetourAvertissement": "يتصرف WaCopilote عندها بنفسه في واتساب ويب (نقرات وكتابة بإيقاع بشري). لا يسمح واتساب بالأتمتة: يبقى الخطر ضعيفًا لأنه مقصور على محادثتك مع نفسك، لكنه ليس معدومًا.",
+  "tlcRetourActiver": "تفعيل الرد على الهاتف"
 }

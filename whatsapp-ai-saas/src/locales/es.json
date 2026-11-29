@@ -946,5 +946,9 @@
   "tlcOuvrirTaches": "Abrir Tareas",
   "tacheRappelEcheance": "Vencimiento: {{quand}}",
   "tacheRappelSource": "Añadida automáticamente por WaCopilote",
-  "tacheRappelSource_telecommande": "Añadida desde tu teléfono (control remoto)"
+  "tacheRappelSource_telecommande": "Añadida desde tu teléfono (control remoto)",
+  "tlcRetourTitre": "Respuesta en el teléfono",
+  "tlcRetourInfo": "WaCopilote reacciona 👍 a cada mensaje cuyos comandos se ejecutaron, y responde «❌ …» con el motivo cuando se rechaza un comando. Solo en tu chat contigo mismo, nunca mientras escribes en WhatsApp, 20 veces por hora como máximo.",
+  "tlcRetourAvertissement": "WaCopilote actúa entonces por sí mismo en WhatsApp Web (clics y escritura, a ritmo humano). WhatsApp no permite la automatización: limitado a tu chat contigo mismo, el riesgo es bajo, pero no es nulo.",
+  "tlcRetourActiver": "Activar la respuesta en el teléfono"
 }

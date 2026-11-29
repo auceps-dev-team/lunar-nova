@@ -4,13 +4,14 @@
 // rappels, et refus quand une fonctionnalité est éteinte dans le Marketplace.
 //
 // Convention du projet : require, jamais import, pour partager l'instance de db.
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import express from 'express';
 import http from 'http';
 
 const db = require('../db');
 const features = require('../features');
 const telecommande = require('../telecommande/service');
+const retour = require('../telecommande/retour');
 
 // Samedi 28/11/2026, 14 h (heure locale) ; chaque commande avance l'horloge
 // pour ne pas tomber dans la fenêtre anti-doublon de 90 s.
@@ -188,6 +189,26 @@ describe('télécommande — exécution, journal et API', () => {
         await features.definir('taches', false);
         expect((await appel('GET', '/api/rappels')).json).toMatchObject({ code: 'FEATURE_DISABLED', feature: 'taches' });
         await features.definir('taches', true);
+    });
+
+    it('retour sur le téléphone : éteint par défaut, réglé par l\'API, planifié pour chaque message exécuté, jamais pour un doublon', async () => {
+        expect((await appel('GET', '/api/telecommande/etat')).json.data.retourTelephone).toBe(false);
+        expect((await appel('PUT', '/api/telecommande/retour', { actif: 'oui' })).status).toBe(400);
+        expect((await appel('PUT', '/api/telecommande/retour', { actif: true })).json.data).toEqual({ retourTelephone: true });
+        expect((await appel('GET', '/api/telecommande/etat')).json.data.retourTelephone).toBe(true);
+        await appel('PUT', '/api/telecommande/retour', { actif: false });
+
+        const espion = vi.spyOn(retour, 'planifier').mockResolvedValue({ ignore: 'test' });
+        try {
+            const t0 = suivant();
+            const entrees = await telecommande.traiter('wa-1', '/d Retour 1 sac 5000\n/t appeler Retour', t0);
+            expect(espion).toHaveBeenCalledTimes(1);
+            expect(espion).toHaveBeenCalledWith({ instanceId: 'wa-1', message: '/d Retour 1 sac 5000\n/t appeler Retour', messageId: null, entrees });
+            expect(await telecommande.traiter('wa-1', '/d Retour 1 sac 5000\n/t appeler Retour', new Date(t0.getTime() + 10000))).toEqual({ doublon: true });
+            expect(espion).toHaveBeenCalledTimes(1);
+        } finally {
+            espion.mockRestore();
+        }
     });
 
     describe('rattrapage et reprise', () => {
