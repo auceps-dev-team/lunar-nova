@@ -5,6 +5,17 @@
  * l’identique. Le store reste unique et persisté sous le même nom : voir
  * src/store.js, qui assemble les slices et porte la persistance.
  */
+// Identifiant libre, même pour plusieurs tâches ajoutées dans la même
+// milliseconde : Ella en ajoute plusieurs d'un coup (TasksMap.jsx), l'import
+// des rappels aussi. Avec Date.now() seul, elles partageaient le même id, et
+// modifier ou supprimer l'une touchait les autres.
+const identifiantLibre = (tasks) => {
+    const base = Date.now().toString();
+    let id = base;
+    for (let k = 1; tasks.some((t) => t.id === id); k++) id = `${base}-${k}`;
+    return id;
+};
+
 export const createTasksSlice = (set) => ({
     tasks: [],
 
@@ -15,7 +26,7 @@ export const createTasksSlice = (set) => ({
             attachments: [],
             annotations: '',
             ...task,
-            id: Date.now().toString()
+            id: identifiantLibre(state.tasks)
         }]
     })),
 

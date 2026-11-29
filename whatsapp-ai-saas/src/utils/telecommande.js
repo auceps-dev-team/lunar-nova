@@ -11,7 +11,15 @@ export function messageCommande(c, t, langue) {
     const r = c.resultat || {};
     const date = (iso) => (iso ? new Date(iso).toLocaleString(langue, { dateStyle: 'short', timeStyle: 'short' }) : t('tlcSansDate'));
     const suffixe = c.rattrapee ? ` ${t('tlcRattrapee')}` : '';
-    if (r.type === 'devis') return t('tlcResultatDevis', { id: r.id, total: Number(r.total || 0).toLocaleString(langue), lignes: r.lignes || 1 }) + suffixe;
+    if (r.type === 'devis') {
+        const montant = (v) => Number(v || 0).toLocaleString(langue);
+        // Ce qui a été compris, article par article : une lecture fausse se voit tout de suite.
+        const detail = Array.isArray(r.articles) && r.articles.length
+            ? ` — ${r.articles.map((a) => `${a.q} × ${a.d} : ${montant(a.t)}`).join(' ; ')}`
+            : '';
+        // Les devis d'avant le 29/11/2026 n'ont pas de numéro au journal.
+        return t('tlcResultatDevis', { numero: r.numero || `n° ${r.id}`, total: montant(r.total), lignes: r.lignes || 1 }) + detail + suffixe;
+    }
     if (r.type === 'client') return (r.existant ? t('tlcResultatClientExistant') : t('tlcResultatClient')) + suffixe;
     if (r.type === 'rappel') return t('tlcResultatRappel', { date: date(r.echeance) }) + suffixe;
     return t('tlcResultatAide');

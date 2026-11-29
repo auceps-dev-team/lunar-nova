@@ -42,7 +42,7 @@ async function exigerActive(id, libelle) {
 // Une entrée par commande : syntaxe, raccourci et exemple. Servie à l'interface
 // (antisèche permanente) et reprise dans le texte à épingler sur le téléphone.
 const AIDE = [
-    { commande: '/devis', raccourci: '/d', syntaxe: '/devis <client> <quantité> <article> <montant>, articles répétés au besoin', exemple: '/devis Koné 15 pagnes wax 30000 - 4 robes 15000' },
+    { commande: '/devis', raccourci: '/d', syntaxe: '/devis <client> <quantité> <article> <montant>, articles répétés au besoin. Montants : 30000, 30 000, 30k, 1M500, 1,5M, avec ou sans FCFA. Le montant est le total de l\'article ; « à 2000 » ou « 2000 l\'unité » : prix à l\'unité', exemple: '/devis Koné 15 pagnes wax 30000 - 4 robes 15000' },
     { commande: '/client', raccourci: '/c', syntaxe: '/client <nom> <téléphone>', exemple: '/client "Mme Bamba" 07 07 07 07 07' },
     { commande: '/rdv', raccourci: '/r', syntaxe: '/rdv <client> <quand> [objet]', exemple: '/rdv Koné jeudi 15h livraison' },
     { commande: '/tache', raccourci: '/t', syntaxe: '/tache <texte> [quand]', exemple: '/tache appeler le fournisseur demain 10h' },
@@ -57,12 +57,29 @@ const ANTISECHE = [
     '*📱 Télécommande WaCopilote*',
     'Écrivez ici, depuis votre téléphone :',
     ...AIDE.filter((a) => a.commande !== '/aide').map((a) => `• ${a.exemple}  _(ou ${a.raccourci})_`),
-    '• Un nom de plusieurs mots s\'écrit entre guillemets : "Mme Bamba"',
+    '• Montants : 30000, 30 000, 30k, 1M500, 1,5M, avec ou sans FCFA',
+    '• Le montant est le total de l\'article. Prix à l\'unité : 15 pagnes à 2000',
     '• Quand : aujourd\'hui, demain, jeudi, 28/11, avec ou sans heure (15h, 15h30)',
+    '• Tâches et rendez-vous arrivent dans la page Tâches',
 ].join('\n');
 
 const JOUR_MS = 24 * 60 * 60 * 1000;
 const isoJour = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * Numéro suivant de l'année : DEV-2026-0001, DEV-2026-0002… Mesuré le
+ * 28/11/2026 : l'ancien numéro, tiré des millisecondes, est sorti identique
+ * pour deux devis créés au même instant. Le suivant dépasse tous les numéros
+ * DEV- de l'année, y compris ceux d'avant à cinq chiffres : il ne peut en
+ * reprendre aucun, tant que les commandes passent une à une (voir `traiter`).
+ */
+async function prochainNumeroDevis(annee) {
+    const prefixe = `DEV-${annee}-`;
+    const { rows } = await db.pool.query('SELECT invoice_number FROM quotes WHERE invoice_number LIKE $1', [`${prefixe}%`]);
+    const suite = rows.map((r) => /^DEV-\d{4}-(\d+)$/.exec(r.invoice_number || '')).filter(Boolean).map((m) => Number(m[1]));
+    const n = suite.length ? Math.max(...suite) + 1 : 1;
+    return `${prefixe}${String(n).padStart(4, '0')}`;
+}
 
 async function executer(a, maintenant) {
     switch (a.commande) {
@@ -71,8 +88,9 @@ async function executer(a, maintenant) {
         // Mêmes champs qu'un devis créé dans l'éditeur (freshInvoice,
         // src/components/invoice/helpers.js) : sans dates, numéro ni
         // identifiant de ligne, le brouillon s'ouvrait mal dans l'éditeur.
+        const numero = await prochainNumeroDevis(maintenant.getFullYear());
         const devis = await invoiceService.createInvoice({
-            invoiceNumber: `DEV-${maintenant.getFullYear()}-${String(maintenant.getTime()).slice(-5)}`,
+            invoiceNumber: numero,
             clientName: a.client,
             issueDate: isoJour(maintenant),
             dueDate: isoJour(new Date(maintenant.getTime() + 30 * JOUR_MS)),
@@ -84,7 +102,10 @@ async function executer(a, maintenant) {
             status: 'draft',
             source: 'telecommande',
         });
-        return { type: 'devis', id: devis.id, client: a.client, total: devis.totalAmount, lignes: a.lignes.length };
+        // Ce qui a été compris, article par article : la notification le
+        // montre, pour qu'une lecture fausse se voie tout de suite.
+        const articles = a.lignes.map((l) => ({ d: l.description, q: l.qty, t: Math.round(l.qty * l.price * 100) / 100 }));
+        return { type: 'devis', id: devis.id, numero, client: a.client, total: devis.totalAmount, lignes: a.lignes.length, articles };
     }
     case 'client': {
         await exigerActive('crm', 'CRM');
@@ -133,6 +154,19 @@ const RAPPROCHEMENT_MS = 10 * 60 * 1000;
 const CLE_REPRISE = 'telecommande_reprise';
 const CLE_DEPUIS = 'telecommande_depuis';
 
+// Même commande, à l'espacement près : le rattrapage lit le message avec ses
+// retours à la ligne, l'aperçu de la liste les remplace par des espaces.
+const cle = (texte) => String(texte || '').replace(/\s+/g, ' ').trim();
+const RECENTES = 50;
+
+async function derniereMemeCommande(brut, { sansIdentifiant = false } = {}) {
+    const { rows } = await db.pool.query(
+        `SELECT id, texte, recu_le FROM telecommande_commandes ${sansIdentifiant ? 'WHERE message_id IS NULL' : ''} ORDER BY id DESC LIMIT $1`,
+        [RECENTES]
+    );
+    return rows.find((r) => cle(r.texte) === cle(brut)) || null;
+}
+
 /**
  * Commande vue dans la conversation ouverte, avec son identifiant de message
  * et son horodatage : rattrapage d'un arrêt, ou de plusieurs commandes
@@ -148,10 +182,7 @@ async function filtrerRattrapage(brut, meta, maintenant) {
     const seuil = Math.max(depuis ? Date.parse(depuis) : maintenant.getTime(), maintenant.getTime() - RATTRAPAGE_MAX_MS);
     // Une minute de marge : l'horodatage de WhatsApp est à la minute près.
     if (quand.getTime() < seuil - 60 * 1000) return { passer: { ignoree: 'antérieure' } };
-    const memeTexte = await db.pool.query(
-        'SELECT id, recu_le FROM telecommande_commandes WHERE texte = $1 AND message_id IS NULL ORDER BY id DESC LIMIT 1', [brut]
-    );
-    const r = memeTexte.rows[0];
+    const r = await derniereMemeCommande(brut, { sansIdentifiant: true });
     if (r && Math.abs(new Date(r.recu_le) - quand) <= RAPPROCHEMENT_MS) {
         await db.pool.query('UPDATE telecommande_commandes SET message_id = $1, envoye_le = $2 WHERE id = $3', [meta.id, quand.toISOString(), r.id]);
         return { passer: { doublon: true } };
@@ -166,7 +197,18 @@ async function filtrerRattrapage(brut, meta, maintenant) {
  *   ouverte : identifiant du message et texte de data-pre-plain-text.
  * @returns {Promise<object>} l'entrée du journal, ou { doublon | ignoree }
  */
-async function traiter(instanceId, texte, maintenant = new Date(), meta = null) {
+let file = Promise.resolve();
+function traiter(instanceId, texte, maintenant = new Date(), meta = null) {
+    // Une commande à la fois. Mesuré le 28/11/2026 : l'aperçu de la liste et
+    // le rattrapage transmettaient le même message au même instant ; les deux
+    // vérifiaient « déjà vu ? » avant que l'un ou l'autre n'ait écrit, et cinq
+    // commandes ont été exécutées deux fois (deux devis au même numéro).
+    const tour = file.then(() => traiterSeul(instanceId, texte, maintenant, meta));
+    file = tour.catch(() => {});
+    return tour;
+}
+
+async function traiterSeul(instanceId, texte, maintenant, meta) {
     const brut = String(texte || '').trim().slice(0, LONGUEUR_MAX);
     await db.initDB();
     let envoyeLe = null;
@@ -176,10 +218,8 @@ async function traiter(instanceId, texte, maintenant = new Date(), meta = null) 
         envoyeLe = r.quand.toISOString();
         rattrapages.delete(instanceId);
     } else {
-        const precedent = await db.pool.query(
-            'SELECT recu_le FROM telecommande_commandes WHERE texte = $1 ORDER BY id DESC LIMIT 1', [brut]
-        );
-        if (precedent.rows.length && maintenant - new Date(precedent.rows[0].recu_le) < DOUBLON_MS) {
+        const precedent = await derniereMemeCommande(brut);
+        if (precedent && maintenant - new Date(precedent.recu_le) < DOUBLON_MS) {
             return { doublon: true };
         }
     }
@@ -219,8 +259,7 @@ async function noterReference(instanceId, texte) {
     const cmd = extraireCommande(texte);
     if (!cmd) return false;
     await db.initDB();
-    const { rows } = await db.pool.query('SELECT id FROM telecommande_commandes WHERE texte = $1 LIMIT 1', [cmd.slice(0, LONGUEUR_MAX)]);
-    if (rows.length) return false;
+    if (await derniereMemeCommande(cmd.slice(0, LONGUEUR_MAX))) return false;
     rattrapages.add(instanceId);
     return true;
 }

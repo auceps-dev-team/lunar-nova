@@ -17,8 +17,14 @@ const t = (cle, p) => (p ? `${cle}:${JSON.stringify(p)}` : cle);
 
 describe('télécommande — messages et nouvelles commandes', () => {
     it('messageCommande : devis, client, rappel, aide, erreur', () => {
-        expect(messageCommande({ statut: 'ok', resultat: { type: 'devis', id: 7, total: 45000, lignes: 2 } }, t, 'fr'))
-            .toBe(`tlcResultatDevis:${JSON.stringify({ id: 7, total: (45000).toLocaleString('fr'), lignes: 2 })}`);
+        const fr = (n) => n.toLocaleString('fr');
+        // Le détail de ce qui a été compris suit le total : une lecture fausse se voit.
+        expect(messageCommande({ statut: 'ok', resultat: { type: 'devis', id: 7, numero: 'DEV-2026-0007', total: 45000, lignes: 2,
+            articles: [{ d: 'pagnes wax', q: 15, t: 30000 }, { d: 'robes', q: 4, t: 15000 }] } }, t, 'fr'))
+            .toBe(`tlcResultatDevis:${JSON.stringify({ numero: 'DEV-2026-0007', total: fr(45000), lignes: 2 })} — 15 × pagnes wax : ${fr(30000)} ; 4 × robes : ${fr(15000)}`);
+        // Journal d'avant le 29/11/2026 : ni numéro ni détail.
+        expect(messageCommande({ statut: 'ok', resultat: { type: 'devis', id: 3, total: 1000, lignes: 1 } }, t, 'fr'))
+            .toBe(`tlcResultatDevis:${JSON.stringify({ numero: 'n° 3', total: fr(1000), lignes: 1 })}`);
         expect(messageCommande({ statut: 'ok', rattrapee: true, resultat: { type: 'client', existant: false } }, t, 'fr'))
             .toBe('tlcResultatClient tlcRattrapee');
         expect(messageCommande({ statut: 'ok', resultat: { type: 'client', existant: true } }, t, 'fr')).toBe('tlcResultatClientExistant');

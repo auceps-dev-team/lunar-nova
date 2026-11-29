@@ -81,7 +81,7 @@ describe('télécommande — exécution, journal et API', () => {
     });
 
     it('une commande invalide, ou dont la fonctionnalité est éteinte, est journalisée comme refusée', async () => {
-        const invalide = await telecommande.traiter('wa-1', '/devis Koné trois pagnes 45000', suivant());
+        const invalide = await telecommande.traiter('wa-1', '/devis Koné belles pagnes 45000', suivant());
         expect(invalide).toMatchObject({ statut: 'erreur', commande: 'devis', erreur: expect.stringContaining('Aucun article') });
 
         await features.definir('devis-factures', false);
@@ -123,7 +123,8 @@ describe('télécommande — exécution, journal et API', () => {
         const c = await telecommande.traiter('wa-1', '/d Awa 2 bazin 30000', new Date(2026, 10, 30, 9, 0));
         const { rows } = await db.pool.query('SELECT invoice_number, data FROM quotes WHERE id = $1', [c.resultat.id]);
         const brouillon = JSON.parse(rows[0].data);
-        expect(rows[0].invoice_number).toMatch(/^DEV-2026-\d{5}$/);
+        expect(rows[0].invoice_number).toMatch(/^DEV-2026-\d{4}$/);
+        expect(c.resultat.numero).toBe(rows[0].invoice_number);
         expect(brouillon).toMatchObject({ issueDate: '2026-11-30', dueDate: '2026-12-30', currency: 'XOF', taxRate: 0, status: 'draft' });
         expect(brouillon.items).toEqual([{ id: expect.stringMatching(/^li-\d+-0$/), description: 'bazin', qty: 2, price: 15000 }]);
     });
@@ -131,11 +132,51 @@ describe('télécommande — exécution, journal et API', () => {
     it('devis à plusieurs articles (essai réel du 28/11) : une ligne par article, total juste', async () => {
         const c = await telecommande.traiter('wa-1', '/devis Fofana 15 pagnes wax 30000 - 4 robes 15000', new Date(2026, 10, 30, 10, 0));
         expect(c.resultat).toMatchObject({ type: 'devis', client: 'Fofana', total: 45000, lignes: 2 });
+        // Ce qui a été compris, pour la notification.
+        expect(c.resultat.articles).toEqual([{ d: 'pagnes wax', q: 15, t: 30000 }, { d: 'robes', q: 4, t: 15000 }]);
         const { rows } = await db.pool.query('SELECT data FROM quotes WHERE id = $1', [c.resultat.id]);
         expect(JSON.parse(rows[0].data).items.map(({ description, qty, price }) => ({ description, qty, price }))).toEqual([
             { description: 'pagnes wax', qty: 15, price: 2000 },
             { description: 'robes', qty: 4, price: 3750 },
         ]);
+    });
+
+    it('montant abrégé (essai réel du 28/11) : « 1M500 » crée un devis à 1 500 000', async () => {
+        const c = await telecommande.traiter('wa-1', '/d Belione groupe un site e-commerce de 1M500', new Date(2026, 10, 30, 10, 30));
+        expect(c).toMatchObject({ statut: 'ok', resultat: { type: 'devis', client: 'Belione groupe', total: 1500000, articles: [{ d: 'site e-commerce', q: 1, t: 1500000 }] } });
+    });
+
+    it('numéros de devis qui se suivent dans l\'année, jamais deux fois le même (mesuré le 28/11 : deux devis au même numéro)', async () => {
+        const a = await telecommande.traiter('wa-1', '/d Numéro 1 pagne 1000', suivant());
+        const b = await telecommande.traiter('wa-1', '/d Numéro 1 pagne 2000', suivant());
+        expect(a.resultat.numero).toMatch(/^DEV-2026-\d{4}$/);
+        expect(b.resultat.numero).toBe(`DEV-2026-${String(Number(a.resultat.numero.slice(-4)) + 1).padStart(4, '0')}`);
+        // Un numéro déjà pris (saisi à la main dans l'éditeur, par exemple) est sauté.
+        const suivantAttendu = `DEV-2026-${String(Number(b.resultat.numero.slice(-4)) + 1).padStart(4, '0')}`;
+        await db.pool.query('INSERT INTO quotes (invoice_number, client_name, total_amount, status, data) VALUES ($1, $2, $3, $4, $5)', [suivantAttendu, 'Manuel', 0, 'draft', '{}']);
+        const c = await telecommande.traiter('wa-1', '/d Numéro 1 pagne 3000', suivant());
+        expect(c.resultat.numero).not.toBe(suivantAttendu);
+        // Numéro d'avant à cinq chiffres (DEV-2026-63274 sur le profil d'essai) : le suivant le dépasse.
+        await db.pool.query('INSERT INTO quotes (invoice_number, client_name, total_amount, status, data) VALUES ($1, $2, $3, $4, $5)', ['DEV-2026-63274', 'Ancien', 0, 'draft', '{}']);
+        expect((await telecommande.traiter('wa-1', '/d Numéro 1 pagne 4000', suivant())).resultat.numero).toBe('DEV-2026-63275');
+        const { rows } = await db.pool.query('SELECT invoice_number, COUNT(*) AS n FROM quotes GROUP BY invoice_number HAVING COUNT(*) > 1');
+        expect(rows).toEqual([]);
+    });
+
+    it('rappels remis à la page Tâches : proposés tant qu\'ils ne sont pas acquittés, puis plus jamais', async () => {
+        await telecommande.traiter('wa-1', '/t préparer mon message pour demain', suivant());
+        const avant = await appel('GET', '/api/rappels?a_transferer=1');
+        expect(avant.status).toBe(200);
+        const r = avant.json.data.find((x) => x.titre === 'préparer mon message');
+        expect(r).toMatchObject({ source: 'telecommande', statut: 'a-faire', transfere_le: null });
+
+        const ack = await appel('POST', `/api/rappels/${r.id}/transfere`);
+        expect(ack.json.data.transfere_le).toEqual(expect.any(String));
+        // Acquitter deux fois garde la première date.
+        expect((await appel('POST', `/api/rappels/${r.id}/transfere`)).json.data.transfere_le).toBe(ack.json.data.transfere_le);
+        const apres = await appel('GET', '/api/rappels?a_transferer=1');
+        expect(apres.json.data.map((x) => x.id)).not.toContain(r.id);
+        expect((await appel('POST', '/api/rappels/999999/transfere')).status).toBe(404);
     });
 
     it('fonctionnalité éteinte : toutes les routes répondent 403 FEATURE_DISABLED', async () => {
@@ -179,6 +220,32 @@ describe('télécommande — exécution, journal et API', () => {
                 .toEqual({ doublon: true });
             const { rows } = await db.pool.query('SELECT message_id FROM telecommande_commandes WHERE id = $1', [premiere.id]);
             expect(rows[0].message_id).toBe('3EB0LIST');
+        });
+
+        // Mesuré le 28/11/2026 sur le profil d'essai : cinq commandes exécutées
+        // deux fois, par l'aperçu et le rattrapage, à la même milliseconde.
+        it('aperçu et rattrapage du même message au même instant : une seule exécution', async () => {
+            const texte = '/d Simultané 15 pagnes wax 30000 - 4 robes 15000';
+            const instant = new Date(2026, 10, 30, 22, 30, 5);
+            const resultats = await Promise.all([
+                telecommande.traiter('wa-1', texte, instant, { id: '3EB0SIMUL', quand: '[22:30, 30/11/2026] Awa: ' }),
+                telecommande.traiter('wa-1', texte, instant),
+            ]);
+            expect(resultats.filter((r) => r.statut === 'ok')).toHaveLength(1);
+            expect(resultats.filter((r) => r.doublon)).toHaveLength(1);
+            const { rows } = await db.pool.query('SELECT COUNT(*) AS n FROM quotes WHERE client_name = $1', ['Simultané']);
+            expect(Number(rows[0].n)).toBe(1);
+        });
+
+        it('même commande aplatie par l\'aperçu puis lue avec ses retours à la ligne au rattrapage : une seule exécution', async () => {
+            const instant = new Date(2026, 10, 30, 22, 40, 5);
+            const resultats = await Promise.all([
+                telecommande.traiter('wa-1', '/d Lignes 2 bazin 30000 1 pagne 5000', instant),
+                telecommande.traiter('wa-1', '/d Lignes\n2 bazin 30000\n1 pagne 5000', instant, { id: '3EB0LIGNES', quand: '[22:40, 30/11/2026] Awa: ' }),
+            ]);
+            expect(resultats.filter((r) => r.statut === 'ok')).toHaveLength(1);
+            const { rows } = await db.pool.query('SELECT COUNT(*) AS n FROM quotes WHERE client_name = $1', ['Lignes']);
+            expect(Number(rows[0].n)).toBe(1);
         });
 
         it('reprise : instances à relancer et rattrapage à signaler dans /etat ; l\'arrêt retire la reprise', async () => {

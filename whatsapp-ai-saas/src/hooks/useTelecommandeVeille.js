@@ -64,11 +64,13 @@ export default function useTelecommandeVeille() {
                     dernierId = suite.dernierId;
                     for (const c of suite.nouvelles) {
                         const msg = messageCommande(c, t, i18n.language);
-                        const devis = c.statut === 'ok' && c.resultat && c.resultat.type === 'devis';
+                        const type = c.statut === 'ok' && c.resultat ? c.resultat.type : null;
+                        const devis = type === 'devis';
+                        const lien = { devis: '/invoice-builder', rappel: '/tasks' }[type] || '/telecommande';
                         // Source et lien : lus par l'historique de la cloche (centre de
                         // notifications), ignorés par une version qui ne l'a pas.
                         showAppNotification(`📱 ${c.texte.split(/\s+/)[0]} — ${msg}`, c.statut === 'ok' ? 'success' : 'error',
-                            { source: 'telecommande', lien: devis ? '/invoice-builder' : '/telecommande' });
+                            { source: 'telecommande', lien });
                         notifierSysteme(t('tlcNotifTitre'), `${c.texte}\n${msg}`);
                         if (devis) fetchInvoices();
                     }

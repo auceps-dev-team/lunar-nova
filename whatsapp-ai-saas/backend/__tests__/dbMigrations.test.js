@@ -33,8 +33,9 @@ describe('db.js — migrations de schéma (SQLite en mémoire)', () => {
         // v12 : effacement de la clé Google Maps, carte sans clé (27/11/2026) ;
         // v13 : table `features` du Marketplace (28/11/2026, featuresMigration.test.js) ;
         // v14 : rappels datés et journal de la télécommande (arsenal 01, 28/11/2026) ;
-        // v15 : identifiant et heure d'envoi des commandes, pour le rattrapage.
-        expect(v.rows[0].v).toBe(15);
+        // v15 : identifiant et heure d'envoi des commandes, pour le rattrapage ;
+        // v16 : rappels remis à la page Tâches (transfere_le).
+        expect(v.rows[0].v).toBe(16);
     });
 
     it.runIf(sqlite3Available)('detected_orders porte l\'origine de la commande, « text » par défaut (v10)', async () => {
