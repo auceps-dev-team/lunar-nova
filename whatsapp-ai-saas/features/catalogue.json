@@ -11,8 +11,8 @@
       "dependances": [],
       "risques": [],
       "surfaces": {
-        "routes": ["/dashboard", "/profile", "/settings", "/support"],
-        "menu": ["dashboard", "whatsapp-hub", "support"],
+        "routes": ["/dashboard", "/profile", "/settings", "/support", "/marketplace"],
+        "menu": ["dashboard", "whatsapp-hub", "support", "marketplace"],
         "api": [
           "GET /api/health",
           "GET /api/settings",

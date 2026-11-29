@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { API_BASE_URL } from '../config';
 import { buildContextExtractionScript } from '../utils/whatsappContextScript';
 import { buildCopilotAgentRequest } from '../utils/copilotRequest';
+import useFonctionnalite from '../hooks/useFonctionnalite';
 
 import '../styles/global.css';
 import { Paperclip, X } from 'lucide-react';
 
 const WorkArea = ({ instances, activeId }) => {
+    const agentsActif = useFonctionnalite('agents');
     const [orchestratorStatus, setOrchestratorStatus] = useState('Checking...');
     const [, setActivePlaywrightSessions] = useState(0);
     const { t } = useTranslation();
@@ -348,6 +350,11 @@ const WorkArea = ({ instances, activeId }) => {
                     </div>
                 </div>
 
+                {/* Copilote : fonctionnalité `agents` (/api/ai/copilot et
+                    /api/ai/agent). Retiré quand elle est éteinte, gardé tant
+                    que l'état n'est pas connu, pour ne pas déplacer la page
+                    au démarrage : il ne charge rien avant un clic. */}
+                {agentsActif !== false && (
                 <div className="card flex-1 flex flex-col min-h-0">
                     <div className="card-header shrink-0">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0b9f84" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z"></path></svg>
@@ -526,6 +533,7 @@ const WorkArea = ({ instances, activeId }) => {
                         </form>
                     </div>
                 </div>
+                )}
 
             </aside>
         </div>

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { API_BASE_URL } from '../config';
+import useFonctionnalite from '../hooks/useFonctionnalite';
 
 
 const C = {
@@ -88,8 +89,14 @@ const CustomTooltip = ({ active, payload, label }) => {
 
 const Dashboard = () => {
     const [contactAnalytics, setContactAnalytics] = React.useState(null);
+    // Les statistiques viennent de GET /api/wa/analytics, fonctionnalité
+    // `analyses` : lues seulement quand elle est active.
+    const analysesActive = useFonctionnalite('analyses');
+    // Éteinte : « — » plutôt qu'un zéro, qui passerait pour une mesure.
+    const sansAnalyses = analysesActive === false;
 
     React.useEffect(() => {
+        if (analysesActive !== true) return;
         const fetchAnalytics = async () => {
             try {
                 const res = await fetch(API_BASE_URL + '/api/wa/analytics');
@@ -102,7 +109,7 @@ const Dashboard = () => {
             }
         };
         fetchAnalytics();
-    }, []);
+    }, [analysesActive]);
 
     const { t } = useTranslation();
     const instances = useAppStore(state => state.instances) || [];
@@ -171,14 +178,14 @@ const Dashboard = () => {
                 <KPICard
                     icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>}
                     label={t('totalContacts')}
-                    value={(contactAnalytics?.totalContacts || 0).toLocaleString()}
+                    value={sansAnalyses ? '—' : (contactAnalytics?.totalContacts || 0).toLocaleString()}
                     sub={t('inDatabase')}
                     color={C.primary2}
                 />
                 <KPICard
                     icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><circle cx="12" cy="10" r="3"></circle></svg>}
                     label={t('messagesSent')}
-                    value={(contactAnalytics?.totalMessagesSent || 0).toLocaleString()}
+                    value={sansAnalyses ? '—' : (contactAnalytics?.totalMessagesSent || 0).toLocaleString()}
                     sub={t('initiatedViaPlatform')}
                     color={C.accent}
                 />
@@ -206,14 +213,14 @@ const Dashboard = () => {
                 <KPICard
                     icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M2 12h4l2-9 5 18 3-9h6"></path></svg>}
                     label={t('topProvider', 'Top Provider')}
-                    value={topProvider}
+                    value={sansAnalyses ? '—' : topProvider}
                     sub={t('mostUsedAI', 'Fournisseur principal')}
                     color={C.purple}
                 />
                 <KPICard
                     icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>}
                     label={t('topModel', 'Top Model')}
-                    value={topModel}
+                    value={sansAnalyses ? '—' : topModel}
                     sub={t('mostUsedModel', 'Modèle principal')}
                     color={C.red}
                 />

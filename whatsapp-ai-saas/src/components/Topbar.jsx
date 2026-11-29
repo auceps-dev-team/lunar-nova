@@ -27,6 +27,7 @@ const Topbar = ({ activeInstance, currentTitle }) => {
         if (currentTitle === '/invoice-builder') return t('invoiceBuilder');
         if (currentTitle === '/profile') return t('accountStrategy');
         if (currentTitle === '/settings') return t('appSettings');
+        if (currentTitle === '/marketplace') return t('marketplace');
         return t('workspace');
     };
 

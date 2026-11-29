@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import useAppStore from '../store';
 import { useTranslation } from 'react-i18next';
 import { API_BASE_URL } from '../config';
+import useFonctionnalite from '../hooks/useFonctionnalite';
 import {
     DndContext,
     closestCorners,
@@ -150,6 +151,9 @@ const TaskColumn = ({ id, title, color, tasks, onEdit, onDelete, t }) => {
 // --- Main Page ---
 const TasksMap = () => {
     const { t } = useTranslation();
+    // Reformulation et assistante Ella : fonctionnalité `agents`
+    // (/api/ai/agent), dont les tâches ne dépendent pas.
+    const agentsActif = useFonctionnalite('agents');
     const language = useAppStore(state => state.appSettings?.language) || 'en';
     const tasks = useAppStore(state => state.tasks) || [];
     const addTask = useAppStore(state => state.addTask);
@@ -452,7 +456,7 @@ Description brouillon : "${taskForm.description}"`;
                             <div>
                                 <div className="flex justify-between items-center mb-1">
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('description')}</label>
-                                    <button
+                                    {agentsActif !== false && <button
                                         type="button"
                                         onClick={handleAIAssist}
                                         disabled={isAiLoading}
@@ -469,7 +473,7 @@ Description brouillon : "${taskForm.description}"`;
                                                 ✨ AI Refine
                                             </>
                                         )}
-                                    </button>
+                                    </button>}
                                 </div>
                                 <textarea
                                     value={taskForm.description}
@@ -581,13 +585,13 @@ Description brouillon : "${taskForm.description}"`;
             )}
 
             {/* Ella Floating Button */}
-            <button
+            {agentsActif !== false && <button
                 onClick={() => setIsEllaOpen(true)}
                 className="fixed bottom-6 right-6 w-14 h-14 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full shadow-lg flex items-center justify-center transition-transform hover:scale-105 z-40"
                 title={t('talkToElla')}
             >
                 <div className="text-2xl">🧠</div>
-            </button>
+            </button>}
 
             {/* Ella Chat Panel */}
             <div className={`fixed top-0 right-0 h-full w-96 bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-800 shadow-2xl z-50 transform transition-transform duration-300 flex flex-col ${isEllaOpen ? 'translate-x-0' : 'translate-x-full'}`}>
