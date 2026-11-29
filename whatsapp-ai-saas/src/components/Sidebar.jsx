@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import useAppStore from '../store';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_MENU_ITEMS } from '../constants/menuItems';
+import { filtrerMenu } from '../utils/fonctionnalites';
 
 import {
     DndContext,
@@ -260,6 +261,7 @@ const Sidebar = ({ instances, activeId, onSelect, onAdd, onRemove, onUpdate, cur
     // est traité dans les mémos, dont la dépendance reste ainsi stable.
     const savedMenuOrder = useAppStore(state => state.appSettings?.mainMenuOrder);
     const hiddenMenuItems = useAppStore(state => state.appSettings?.hiddenMenuItems);
+    const etatFonctionnalites = useAppStore(state => state.fonctionnalites);
 
     const [sidebarWidth, setSidebarWidth] = useState(260);
     const [isResizing, setIsResizing] = useState(false);
@@ -280,12 +282,17 @@ const Sidebar = ({ instances, activeId, onSelect, onAdd, onRemove, onUpdate, cur
     // figeait la valeur du premier rendu : ni les réglages restaurés depuis
     // IndexedDB — qui arrivent de façon asynchrone — ni le masquage d'un onglet
     // ne se reflétaient avant un redémarrage.
+    //
+    // Les entrées des fonctionnalités éteintes (Marketplace) sont retirées,
+    // quel que soit hiddenMenuItems : masquer n'est qu'un réglage
+    // d'affichage, éteindre vient du backend.
     const menuItems = useMemo(() => {
         const hidden = hiddenMenuItems || [];
-        return hidden.length === 0
+        const visibles = hidden.length === 0
             ? orderedMenu
             : orderedMenu.filter(item => !hidden.includes(item.id));
-    }, [orderedMenu, hiddenMenuItems]);
+        return filtrerMenu(visibles, etatFonctionnalites);
+    }, [orderedMenu, hiddenMenuItems, etatFonctionnalites]);
 
     // DnD sensors
     const sensors = useSensors(

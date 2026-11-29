@@ -307,10 +307,11 @@ Le module WhatsApp (`backend/orderListener.js` et `backend/routes/wa.js`) permet
    pip install -r backend/scripts/requirements-whisper.txt
    # Interpréteur dédié (facultatif, sinon `python` du PATH) — variable posée au lancement
    set WACOPILOTE_WHISPER_PYTHON=C:\chemin\vers\venv\Scripts\python.exe
-   # Activation (réglages, via l'API locale authentifiée)
-   #   voice_notes_transcription = on
+   # Moteur de transcription (réglage, via l'API locale authentifiée)
    #   transcription_engine      = whisper-local | gemini
    ```
+
+   **Activation** *(v1.53.0)* : par la fonctionnalité « Notes vocales » du **Marketplace**, qui nécessite « Commandes ». Le réglage `voice_notes_transcription` n'a plus d'effet : à la mise à jour, la migration v13 a repris sa valeur dans la fonctionnalité. L'éteindre vide la file des vocaux en attente.
 
 ---
 
