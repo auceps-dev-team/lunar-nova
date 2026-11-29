@@ -3,7 +3,7 @@
  * veille (src/hooks/useTelecommandeVeille.js) et lu par le bouton de la barre
  * du haut. Jamais persisté : il reflète le backend (voir partialize, store.js).
  */
-export const TELECOMMANDE_VIDE = { disponible: false, actives: [], derniers: [], aide: [], antiseche: '' };
+export const TELECOMMANDE_VIDE = { disponible: false, actives: [], derniers: [], aide: [], antiseche: '', retourTelephone: false };
 
 export const createTelecommandeSlice = (set) => ({
     telecommande: TELECOMMANDE_VIDE,

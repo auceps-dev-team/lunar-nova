@@ -320,11 +320,33 @@ async function etat() {
 /** Retour sur le téléphone (réaction 👍, réponse « ❌ … ») : allumé ou éteint par l'utilisateur. */
 const definirRetour = (on) => retour.definirActif(Boolean(on));
 
+// Journal effacé par l'utilisateur : MASQUÉ jusqu'à cet identifiant, jamais
+// supprimé. Chaque commande reste connue (message_id, message) pour n'être
+// jamais exécutée deux fois quand le rattrapage relit la conversation.
+const CLE_JOURNAL_MASQUE = 'telecommande_journal_masque_jusqua';
+const masqueJusqua = async () => Number(await db.getSetting(CLE_JOURNAL_MASQUE, '0')) || 0;
+
 async function journal(limite = 50) {
     await db.initDB();
     const n = Math.min(Math.max(Number(limite) || 50, 1), 200);
-    const { rows } = await db.pool.query('SELECT * FROM telecommande_commandes ORDER BY id DESC LIMIT $1', [n]);
+    const { rows } = await db.pool.query('SELECT * FROM telecommande_commandes WHERE id > $1 ORDER BY id DESC LIMIT $2', [await masqueJusqua(), n]);
     return rows.map(versCommande);
+}
+
+/** Nombre de commandes visibles au journal. */
+async function compterJournal() {
+    await db.initDB();
+    const { rows } = await db.pool.query('SELECT COUNT(*) AS n FROM telecommande_commandes WHERE id > $1', [await masqueJusqua()]);
+    return Number(rows[0].n);
+}
+
+/** Efface le journal affiché (masque), sans rien supprimer. */
+async function effacerJournal() {
+    await db.initDB();
+    const depuis = await masqueJusqua();
+    const { rows } = await db.pool.query('SELECT MAX(id) AS m, COUNT(*) AS n FROM telecommande_commandes WHERE id > $1', [depuis]);
+    if (rows[0].m) await db.setSetting(CLE_JOURNAL_MASQUE, String(rows[0].m));
+    return { masquees: Number(rows[0].n) };
 }
 
 async function demarrer(instanceId) {
@@ -374,6 +396,6 @@ async function arreter(instanceId) {
 const instancesActives = () => [...actives.keys()];
 
 module.exports = {
-    traiter, journal, demarrer, arreter, etat, definirRetour, noterReference, instancesActives,
+    traiter, journal, compterJournal, effacerJournal, demarrer, arreter, etat, definirRetour, noterReference, instancesActives,
     analyser, decouperMessage, COMMANDES, AIDE, ANTISECHE, CLE_REPRISE, CLE_DEPUIS,
 };

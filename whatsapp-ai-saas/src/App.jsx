@@ -240,7 +240,7 @@ function AppContent() {
           />
 
           <main className="flex-1 flex flex-col bg-surface dark:bg-gray-900 rounded-lg shadow-soft dark:shadow-none border border-transparent dark:border-gray-800 overflow-hidden min-w-[400px] relative">
-            <Topbar activeInstance={isWhatsApp ? activeInstance : null} currentTitle={location.pathname} />
+            <Topbar activeInstance={isWhatsApp ? activeInstance : null} currentTitle={location.pathname} instanceId={activeId} />
 
             {/*
             CRITICAL: We ALWAYS render the WorkArea (which holds the <webview> tags).

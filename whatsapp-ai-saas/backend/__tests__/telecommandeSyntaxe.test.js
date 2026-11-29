@@ -145,21 +145,26 @@ describe('télécommande — /rdv et /tache', () => {
 
     it('/tache : échéance lue en fin de texte, heure seule passée → demain', () => {
         const r = analyser('/tache appeler le fournisseur demain 10h', MAINTENANT);
-        expect(r).toMatchObject({ ok: true, commande: 'tache', texte: 'appeler le fournisseur' });
+        expect(r).toMatchObject({ ok: true, commande: 'tache', texte: 'appeler le fournisseur demain 10h' });
         expect(local(r.echeance)).toBe('29/11/2026 10:00');
         expect(local(analyser('/tache relancer Awa à 11h', MAINTENANT).echeance)).toBe('29/11/2026 11:00');
         expect(local(analyser('/tache relancer Awa 18h', MAINTENANT).echeance)).toBe('28/11/2026 18:00');
         expect(analyser('/tache ranger le stock', MAINTENANT)).toEqual({ ok: true, commande: 'tache', texte: 'ranger le stock', echeance: null });
     });
 
-    it('/tache : le mot qui annonçait la date n\'entre pas dans le texte (essai réel du 28/11/2026)', () => {
-        const r = analyser('/t préparer mon message pour demain', MAINTENANT);
-        expect(r).toMatchObject({ ok: true, texte: 'préparer mon message' });
-        expect(local(r.echeance)).toBe('29/11/2026 9:00');
-        expect(analyser('/t relancer Awa à 11h', MAINTENANT)).toMatchObject({ texte: 'relancer Awa' });
-        expect(analyser('/t livrer Koné pour le 30/11', MAINTENANT)).toMatchObject({ texte: 'livrer Koné' });
-        // Sans date, rien n'est retiré.
+    // Essai réel du 29/11/2026 : « rechercher des entreprises pour ce lundi »
+    // devenait la tâche « rechercher des entreprises pour ce ».
+    it('/tache : le titre est la phrase entière ; la date remplit seulement l\'échéance', () => {
+        const lundi = analyser('/t rechercher des entreprises pour ce lundi', MAINTENANT);
+        expect(lundi).toMatchObject({ ok: true, texte: 'rechercher des entreprises pour ce lundi' });
+        expect(local(lundi.echeance)).toBe('30/11/2026 9:00');
+        const formation = analyser('/t préparer la formation de demain 09h30', MAINTENANT);
+        expect(formation).toMatchObject({ texte: 'préparer la formation de demain 09h30' });
+        expect(local(formation.echeance)).toBe('29/11/2026 9:30');
+        expect(analyser('/t livrer Koné pour le 30/11', MAINTENANT)).toMatchObject({ texte: 'livrer Koné pour le 30/11' });
         expect(analyser('/t faire les crea pour Belione', MAINTENANT)).toMatchObject({ texte: 'faire les crea pour Belione', echeance: null });
+        // Une date seule n'est pas une tâche.
+        expect(analyser('/t demain 10h', MAINTENANT)).toMatchObject({ ok: false, erreur: expect.stringContaining('Texte de la tâche manquant') });
     });
 });
 
@@ -240,7 +245,7 @@ describe('télécommande — plusieurs commandes dans un message', () => {
         // Une tâche sur deux lignes : la date de la seconde ligne est lue.
         const tache = decouperMessage('/t finir le rapport\npour demain');
         expect(tache).toHaveLength(1);
-        expect(analyser(tache[0], MAINTENANT)).toMatchObject({ texte: 'finir le rapport' });
+        expect(analyser(tache[0], MAINTENANT)).toMatchObject({ texte: 'finir le rapport pour demain', echeance: expect.any(String) });
     });
 
     it('ni une adresse, ni un « /u », ni un mot inconnu ne coupent la commande ; 20 commandes au plus', () => {

@@ -6,7 +6,7 @@ import TelecommandeBouton from './TelecommandeBouton';
 
 import '../styles/global.css';
 
-const Topbar = ({ activeInstance, currentTitle }) => {
+const Topbar = ({ activeInstance, currentTitle, instanceId = null }) => {
     const { t } = useTranslation();
     const tasks = useAppStore(state => state.tasks) || [];
     const [showNotifications, setShowNotifications] = useState(false);
@@ -58,7 +58,7 @@ const Topbar = ({ activeInstance, currentTitle }) => {
             </div>
 
             <div className="flex items-center gap-3">
-                <TelecommandeBouton />
+                <TelecommandeBouton activeId={instanceId} />
                 <div className="relative">
                     <button
                         onClick={() => setShowNotifications(!showNotifications)}

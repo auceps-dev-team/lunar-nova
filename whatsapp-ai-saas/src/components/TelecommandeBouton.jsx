@@ -2,16 +2,20 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import useAppStore from '../store';
+import Interrupteur from './Interrupteur';
+import useTelecommandeReglages from '../hooks/useTelecommandeReglages';
 import { messageCommande } from '../utils/telecommande';
 
 /**
  * Antisèche permanente de la télécommande (arsenal 01), dans la barre du
- * haut, sur toutes les pages : l'état de l'écoute, les commandes avec un
- * exemple, et les dernières reçues. Masqué si la fonctionnalité est éteinte.
+ * haut, sur toutes les pages : les deux réglages (écoute de l'instance
+ * active, réponse sur le téléphone), les commandes avec un exemple, et les
+ * dernières reçues. Masqué si la fonctionnalité est éteinte.
  */
-const TelecommandeBouton = () => {
+const TelecommandeBouton = ({ activeId = null }) => {
     const { t, i18n } = useTranslation();
     const telecommande = useAppStore((s) => s.telecommande);
+    const reglages = useTelecommandeReglages(activeId);
     const [ouvert, setOuvert] = useState(false);
     if (!telecommande || !telecommande.disponible) return null;
     const active = telecommande.actives.length > 0;
@@ -28,8 +32,22 @@ const TelecommandeBouton = () => {
 
             {ouvert && (
                 <div className="absolute right-0 mt-2 w-96 max-w-[90vw] bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-100 dark:border-gray-700 z-50 overflow-hidden">
-                    <div className="p-3 border-b border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 flex items-center justify-between">
-                        <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{active ? t('tlcBoutonActive') : t('tlcBoutonArretee')}</p>
+                    <div className="p-3 border-b border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 space-y-3">
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{t('tlcEcouteTitre')}</p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400">{activeId ? (reglages.ecoute ? t('tlcActive') : t('tlcInactive')) : t('tlcAucuneInstance')}</p>
+                            </div>
+                            <Interrupteur petit actif={reglages.ecoute} onChange={reglages.basculerEcoute} disabled={!activeId || reglages.occupe} label={t('tlcEcouteTitre')} />
+                        </div>
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{t('tlcRetourTitre')}</p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400">{t('tlcRetourCourt')}</p>
+                            </div>
+                            <Interrupteur petit actif={reglages.retour} onChange={reglages.basculerRetour} disabled={reglages.occupe} label={t('tlcRetourTitre')} />
+                        </div>
+                        {reglages.erreur && <p role="alert" className="text-xs text-red-600">{reglages.erreur}</p>}
                     </div>
                     <ul className="p-3 space-y-2">
                         {telecommande.aide.map((a) => (

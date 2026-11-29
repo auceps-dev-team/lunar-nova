@@ -401,12 +401,11 @@ const ANALYSEURS = {
     tache(mots, maintenant) {
         exiger(mots.length >= 1, 'Syntaxe : /tache <texte> [quand]. Exemple : /tache appeler le fournisseur demain 10h');
         const quand = lireQuand(mots, maintenant, true);
-        const avant = quand ? mots.slice(0, mots.length - quand.utilises) : [...mots];
-        // « préparer mon message pour demain » : « pour » annonçait la date.
-        while (quand && avant.length > 1 && ['pour', 'a', 'le', 'au', 'd\'ici'].includes(normaliser(avant[avant.length - 1]))) avant.pop();
-        const texte = avant.join(' ');
-        exiger(texte, 'Texte de la tâche manquant.');
-        return { commande: 'tache', texte, echeance: quand ? quand.date.toISOString() : null };
+        // Le titre est la phrase entière, telle qu'écrite ; la date lue à la
+        // fin remplit seulement l'échéance. Essai réel du 29/11/2026 :
+        // « rechercher des entreprises pour ce lundi » devenait « … pour ce ».
+        exiger(!quand || quand.utilises < mots.length, 'Texte de la tâche manquant.');
+        return { commande: 'tache', texte: mots.join(' '), echeance: quand ? quand.date.toISOString() : null };
     },
 
     aide() {

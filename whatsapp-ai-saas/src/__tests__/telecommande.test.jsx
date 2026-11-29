@@ -3,13 +3,13 @@
 // devis créés hors de l'éditeur (retour du 28/11/2026 : un devis créé par la
 // télécommande était en base mais absent de la liste des devis).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import useAppStore from '../store';
 import InvoiceBuilder from '../pages/InvoiceBuilder';
 import TelecommandeBouton from '../components/TelecommandeBouton';
 import { TELECOMMANDE_VIDE } from '../state/telecommandeSlice';
-import { messageCommande, nouvellesCommandes, notifierSysteme } from '../utils/telecommande';
+import { messageCommande, nouvellesCommandes, notifierSysteme, antisecheTexte } from '../utils/telecommande';
 import { invoiceForEditing } from '../components/invoice/helpers';
 
 // Traduction factice : la clé et ses paramètres, pour vérifier ce qui est demandé.
@@ -84,10 +84,58 @@ describe('télécommande — bouton de la barre du haut', () => {
             },
         });
         render(<MemoryRouter><TelecommandeBouton /></MemoryRouter>);
-        fireEvent.click(screen.getByRole('button'));
+        fireEvent.click(screen.getByRole('button', { expanded: false }));
         expect(screen.getByText('/devis Koné 3 pagnes wax 45000')).toBeInTheDocument();
         expect(screen.getByText('/client')).toBeInTheDocument();
         expect(screen.getByRole('link')).toHaveAttribute('href', '/telecommande');
+    });
+
+    // Retour d'essai du 29/11/2026 : les réglages n'étaient accessibles que
+    // dans la page. Le menu les porte, sur toutes les pages.
+    it('les deux réglages sont dans le menu : écoute de l\'instance active, réponse sur le téléphone', async () => {
+        const appels = [];
+        const avant = globalThis.fetch;
+        globalThis.fetch = vi.fn(async (url, options) => { appels.push([url.replace(/^.*\/api/, '/api'), options.method, JSON.parse(options.body)]); return { ok: true, json: async () => ({}) }; });
+        useAppStore.setState({ telecommande: { ...TELECOMMANDE_VIDE, disponible: true, actives: [], retourTelephone: false } });
+        try {
+            render(<MemoryRouter><TelecommandeBouton activeId="wa-1" /></MemoryRouter>);
+            fireEvent.click(screen.getByRole('button', { expanded: false }));
+            fireEvent.click(screen.getByRole('switch', { name: 'tlcEcouteTitre' }));
+            await waitFor(() => expect(screen.getByRole('switch', { name: 'tlcEcouteTitre' })).toHaveAttribute('aria-checked', 'true'));
+            fireEvent.click(screen.getByRole('switch', { name: 'tlcRetourTitre' }));
+            await waitFor(() => expect(screen.getByRole('switch', { name: 'tlcRetourTitre' })).toHaveAttribute('aria-checked', 'true'));
+            expect(appels).toEqual([
+                ['/api/telecommande/demarrer', 'POST', { instance_id: 'wa-1' }],
+                ['/api/telecommande/retour', 'PUT', { actif: true }],
+            ]);
+        } finally {
+            globalThis.fetch = avant;
+        }
+    });
+
+    it('sans instance active, l\'écoute ne peut pas être allumée depuis le menu', () => {
+        useAppStore.setState({ telecommande: { ...TELECOMMANDE_VIDE, disponible: true } });
+        render(<MemoryRouter><TelecommandeBouton /></MemoryRouter>);
+        fireEvent.click(screen.getByRole('button', { expanded: false }));
+        expect(screen.getByRole('switch', { name: 'tlcEcouteTitre' })).toBeDisabled();
+        expect(screen.getByRole('switch', { name: 'tlcRetourTitre' })).toBeEnabled();
+    });
+});
+
+describe('télécommande — antisèche dans la langue de l\'interface', () => {
+    const AIDE = [
+        { commande: '/devis', raccourci: '/d', exemple: '/devis Koné 15 pagnes wax 30000 - 4 robes 15000' },
+        { commande: '/tache', raccourci: '/t', exemple: '/tache appeler le fournisseur demain 10h' },
+        { commande: '/aide', raccourci: '/?', exemple: '/aide' },
+    ];
+    it.each(['fr', 'en', 'es', 'ar'])('%s : aucune ligne ne commence par « / » (renvoyée, elle ne déclenche rien)', async (langue) => {
+        const traductions = (await import(`../locales/${langue}.json`)).default;
+        const tl = (cle, p) => String(traductions[cle] ?? cle).replace(/\{\{(\w+)\}\}/g, (_, k) => p[k]);
+        const texte = antisecheTexte(AIDE, tl);
+        expect(texte.split('\n').filter((l) => l.trimStart().startsWith('/'))).toEqual([]);
+        expect(texte).toContain('/devis Koné 15 pagnes wax 30000 - 4 robes 15000');
+        expect(texte).not.toContain('/aide');
+        expect(texte).toContain(traductions.tlcAstuceMontants);
     });
 });
 
