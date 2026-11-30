@@ -161,13 +161,17 @@ describe('catalogue — intégrité', () => {
     // dur, pour qu'un risque retiré ou ajouté par erreur fasse échouer la CI
     // (ticket #30 §4). `crm` n'en porte aucun : le mainteneur juge la
     // vérification des numéros (POST /api/wa/verify-contact) sans danger
-    // (décision du 28/11, relecture de #39).
+    // (décision du 28/11, relecture de #39). `telecommande` le porte à titre
+    // préventif (décision du 30/11 : logiciel en bêta, un bannissement serait
+    // très préjudiciable) : elle lit la conversation avec soi-même et peut y
+    // écrire (retour sur le téléphone).
     it('chaque risque est porté par la fonctionnalité prévue', () => {
         const risques = Object.fromEntries(catalogue.fonctionnalites
             .filter((f) => f.risques.length)
             .map((f) => [f.id, f.risques]));
         expect(risques).toEqual({
             commandes: ['automatisation-whatsapp'],
+            telecommande: ['automatisation-whatsapp'],
             'mcp-externe': ['acces-externe'],
             'agents-cli-locaux': ['execution-locale'],
         });
@@ -209,7 +213,7 @@ describe('catalogue — inventaire confronté au code', () => {
     it('chaque routeur chargé à la demande ne sert que la fonctionnalité qu\'il annonce', () => {
         const montages = montagesParesseux();
         expect(montages.map((m) => m.feature).sort())
-            .toEqual(['commandes', 'devis-factures', 'pipeline', 'prospection', 'redaction']);
+            .toEqual(['commandes', 'devis-factures', 'pipeline', 'prospection', 'redaction', 'taches', 'telecommande']);
         const fonctionnaliteDe = new Map(catalogue.fonctionnalites.flatMap((f) => f.surfaces.api.map((a) => [a, f.id])));
         const ecarts = montages.flatMap(({ prefixe, feature, rel }) => routesDeRouteur(rel, prefixe)
             .filter((route) => fonctionnaliteDe.get(route) !== feature)

@@ -275,7 +275,37 @@
       "surfaces": {
         "routes": ["/tasks"],
         "menu": ["tasks"],
-        "api": [],
+        "api": [
+          "GET /api/rappels",
+          "PUT /api/rappels/:id",
+          "POST /api/rappels/:id/transfere",
+          "DELETE /api/rappels/:id"
+        ],
+        "mcp": [],
+        "cli": []
+      }
+    },
+    {
+      "id": "telecommande",
+      "labelKey": "featureTelecommande",
+      "descriptionKey": "featureTelecommandeDesc",
+      "categorie": "whatsapp",
+      "defaut": true,
+      "noyau": false,
+      "dependances": [],
+      "risques": ["automatisation-whatsapp"],
+      "surfaces": {
+        "routes": ["/telecommande"],
+        "menu": ["telecommande"],
+        "api": [
+          "GET /api/telecommande/etat",
+          "POST /api/telecommande/demarrer",
+          "POST /api/telecommande/arreter",
+          "GET /api/telecommande/commandes",
+          "DELETE /api/telecommande/commandes",
+          "POST /api/telecommande/essayer",
+          "PUT /api/telecommande/retour"
+        ],
         "mcp": [],
         "cli": []
       }

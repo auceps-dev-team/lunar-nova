@@ -141,6 +141,25 @@ function createDevCdpTransport(url = DEV_CDP_URL) {
             await page(pageId).exposeFunction(name, (payload) => emettre({ event: 'binding', pageId, name, payload }));
             return true;
         },
+        // Gestes : mêmes opérations que l'hôte de production (waDriverHost.cjs).
+        async souris({ pageId, geste, x, y }) {
+            const m = page(pageId).mouse;
+            if (geste === 'deplacer') await m.move(x, y);
+            else if (geste === 'appuyer') await m.down();
+            else if (geste === 'relacher') await m.up();
+            else throw new Error('geste de souris refusé');
+            return true;
+        },
+        async saisir({ pageId, texte }) {
+            await page(pageId).keyboard.sendCharacter(texte);
+            return true;
+        },
+        async touche({ pageId, touche }) {
+            const cle = { Entree: 'Enter', Echap: 'Escape' }[touche];
+            if (!cle) throw new Error(`touche refusée : ${touche}`);
+            await page(pageId).keyboard.press(cle);
+            return true;
+        },
     };
 
     return {
@@ -233,6 +252,25 @@ class DriverPage {
             window[nom] = (...a) => window[liaison](JSON.stringify(a));
         }, name, binding);
         /* eslint-enable no-undef */
+    }
+
+    /**
+     * Gestes de confiance (télécommande : retour sur le téléphone). Exécutés
+     * par Electron sur la webview, bornés par l'hôte (electron/waDriverHost.cjs).
+     * @param {'deplacer'|'appuyer'|'relacher'} geste
+     */
+    souris(geste, x, y) {
+        return this.transport.request('souris', { pageId: this.pageId, geste, x, y });
+    }
+
+    /** Texte court (60 caractères au plus) inséré dans l'élément qui a le focus. */
+    saisir(texte) {
+        return this.transport.request('saisir', { pageId: this.pageId, texte });
+    }
+
+    /** @param {'Entree'|'Echap'} touche */
+    touche(touche) {
+        return this.transport.request('touche', { pageId: this.pageId, touche });
     }
 
     /** Rappel unique à la fermeture de la webview. */

@@ -11,6 +11,7 @@ const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const AdvancedAnalytics = React.lazy(() => import('./pages/AdvancedAnalytics'));
 const AgentPipeline = React.lazy(() => import('./pages/AgentPipeline'));
 const TasksMap = React.lazy(() => import('./pages/TasksMap'));
+const Telecommande = React.lazy(() => import('./pages/Telecommande'));
 
 const InvoiceBuilder = React.lazy(() => import('./pages/InvoiceBuilder'));
 const Profile = React.lazy(() => import('./pages/Profile'));
@@ -37,6 +38,8 @@ import GardeFonctionnalites from './components/GardeFonctionnalites';
 
 import useAppStore from './store';
 import { API_BASE_URL } from './config';
+import useTelecommandeVeille from './hooks/useTelecommandeVeille';
+import useRappelsVersTaches from './hooks/useRappelsVersTaches';
 import './styles/global.css';
 
 const ATTENTE = <div className="h-full w-full flex items-center justify-center text-primary/60"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div></div>;
@@ -69,6 +72,10 @@ function AppContent() {
   const fetchGlobalModels = useAppStore(state => state.fetchGlobalModels);
   const syncDefaultChatModel = useAppStore(state => state.syncDefaultChatModel);
   const fetchInvoices = useAppStore(state => state.fetchInvoices);
+  // Télécommande de poche (arsenal 01) : notifie chaque commande reçue, sur toutes les pages.
+  useTelecommandeVeille();
+  // Tâches et rendez-vous envoyés du téléphone (/t, /r) : importés dans la page Tâches.
+  useRappelsVersTaches();
   const [showPostUpdateModal, setShowPostUpdateModal] = useState(null);
 
 
@@ -251,7 +258,7 @@ function AppContent() {
           />
 
           <main className="flex-1 flex flex-col bg-surface dark:bg-gray-900 rounded-lg shadow-soft dark:shadow-none border border-transparent dark:border-gray-800 overflow-hidden min-w-[400px] relative">
-            <Topbar activeInstance={isWhatsApp ? activeInstance : null} currentTitle={location.pathname} />
+            <Topbar activeInstance={isWhatsApp ? activeInstance : null} currentTitle={location.pathname} instanceId={activeId} />
 
             {/*
             CRITICAL: We ALWAYS render the WorkArea (which holds the <webview> tags).
@@ -290,6 +297,7 @@ function AppContent() {
                   <Route path="/ai-writer" element={<AiWriter />} />
                   <Route path="/my-documents" element={<MyDocuments />} />
                   <Route path="/tasks" element={<TasksMap />} />
+                  <Route path="/telecommande" element={<Telecommande activeId={activeId} />} />
                   <Route path="/invoice-builder" element={<InvoiceBuilder activeId={activeId} />} />
                   <Route path="/settings" element={<Settings />} />
 

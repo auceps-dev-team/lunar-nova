@@ -53,8 +53,9 @@ vi.mock('../pages/whatsapp/Contacts', page('Contacts'));
 vi.mock('../pages/whatsapp/Orders', page('Orders'));
 vi.mock('../pages/whatsapp/ContactAdd', page('ContactAdd'));
 vi.mock('../pages/whatsapp/ContactImport', page('ContactImport'));
+vi.mock('../pages/Telecommande', page('Telecommande'));
 const PAGES_SIMULEES = ['AdvancedAnalytics', 'AgentPipeline', 'TasksMap', 'InvoiceBuilder', 'AgentManager', 'AiChat', 'AiWriter', 'MyDocuments',
-    'ContactLists', 'Prospection', 'Segments', 'Contacts', 'Orders', 'ContactAdd', 'ContactImport'];
+    'ContactLists', 'Prospection', 'Segments', 'Contacts', 'Orders', 'ContactAdd', 'ContactImport', 'Telecommande'];
 
 // Route de l'interface → composant de page, lu dans App.jsx.
 const APP = fs.readFileSync(path.resolve(__dirname, '../App.jsx'), 'utf8');

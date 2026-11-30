@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import useAppStore from '../store';
 import { useTranslation } from 'react-i18next';
+import TelecommandeBouton from './TelecommandeBouton';
 
 import '../styles/global.css';
 
-const Topbar = ({ activeInstance, currentTitle }) => {
+const Topbar = ({ activeInstance, currentTitle, instanceId = null }) => {
     const { t } = useTranslation();
     const tasks = useAppStore(state => state.tasks) || [];
     const [showNotifications, setShowNotifications] = useState(false);
@@ -24,6 +25,7 @@ const Topbar = ({ activeInstance, currentTitle }) => {
         if (currentTitle === '/dashboard') return t('dashboard');
         if (currentTitle === '/agent-pipeline') return t('agentPipeline');
         if (currentTitle === '/tasks') return t('tasks');
+        if (currentTitle === '/telecommande') return t('telecommande');
         if (currentTitle === '/invoice-builder') return t('invoiceBuilder');
         if (currentTitle === '/profile') return t('accountStrategy');
         if (currentTitle === '/settings') return t('appSettings');
@@ -57,6 +59,7 @@ const Topbar = ({ activeInstance, currentTitle }) => {
             </div>
 
             <div className="flex items-center gap-3">
+                <TelecommandeBouton activeId={instanceId} />
                 <div className="relative">
                     <button
                         onClick={() => setShowNotifications(!showNotifications)}

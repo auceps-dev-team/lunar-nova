@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 import CustomSelect from '../components/CustomSelect';
 import { API_BASE_URL } from '../config';
 import useFonctionnalite from '../hooks/useFonctionnalite';
-import { calc, fmt, monthlyRevenue, freshInvoice, invoiceFromOrderDraft } from '../components/invoice/helpers';
+import { calc, fmt, monthlyRevenue, freshInvoice, invoiceFromOrderDraft, invoiceForEditing } from '../components/invoice/helpers';
 import LogoPicker from '../components/invoice/LogoPicker';
 import SortableLine from '../components/invoice/SortableLine';
 import { buildInvoiceHTML } from '../components/invoice/buildInvoiceHTML';
@@ -42,6 +42,12 @@ export default function InvoiceBuilder({ activeId }) {
     const userProfile = useAppStore(s => s.userProfile) || EMPTY_OBJECT;
     const invoiceDraft = useAppStore(s => s.invoiceDraft);
     const clearInvoiceDraft = useAppStore(s => s.clearInvoiceDraft);
+    const fetchInvoices = useAppStore(s => s.fetchInvoices);
+    // La liste n'était chargée qu'au démarrage de l'application (App.jsx) : un
+    // devis créé ensuite par le backend (télécommande, outil MCP create_quote,
+    // CLI) restait invisible jusqu'au redémarrage. Constaté le 28/11/2026 sur
+    // un devis de la télécommande, présent en base et absent de la liste.
+    useEffect(() => { fetchInvoices(); }, [fetchInvoices]);
 
     const navigate = useNavigate();
     // Commande détectée (Orders.jsx pose invoiceDraft puis navigue ici) :
@@ -136,7 +142,8 @@ export default function InvoiceBuilder({ activeId }) {
     const handleNew = () => { setDraft(freshInvoice(userProfile)); setSaved(false); setView('editor'); };
     // handleEdit : utilisé par la vue liste (InvoiceDashboard) pour rouvrir
     // une facture dans l'éditeur.
-    const handleEdit = (inv) => { setDraft({ ...inv }); setSaved(true); setView('editor'); };
+    // Un devis créé hors de l'éditeur peut manquer de champs (invoiceForEditing).
+    const handleEdit = (inv) => { setDraft(invoiceForEditing(inv, userProfile)); setSaved(true); setView('editor'); };
 
     const handleSave = async () => {
         if (!draft) return;

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ShieldAlert, Lock, ArrowRight } from 'lucide-react';
 import useAppStore from '../store';
 import { CATEGORIES, FONCTIONNALITES, dependantesDe, estActive, fonctionnalite } from '../utils/fonctionnalites';
-import { CLE_CATEGORIE, CLE_RISQUE } from '../constants/marketplace';
+import { CLE_CATEGORIE, CLE_RISQUE, clePhraseRisque } from '../constants/marketplace';
 
 /**
  * Marketplace des fonctionnalités (ticket #30, PR 4).
@@ -115,7 +115,7 @@ const Marketplace = () => {
                         </span>
                     )}
                     {f.risques.map((r) => (
-                        <span key={r} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-800 font-medium" title={t(CLE_RISQUE[r].phrase)}>
+                        <span key={r} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-800 font-medium" title={t(clePhraseRisque(f.id, r))}>
                             <ShieldAlert size={12} />{t(CLE_RISQUE[r].badge)}
                         </span>
                     ))}
@@ -223,7 +223,7 @@ function Confirmation({ f, nom, onAnnuler, onConfirmer }) {
                         {f.risques.map((r) => (
                             <li key={r} className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800">
                                 <strong className="block text-amber-900 dark:text-amber-100">{t(CLE_RISQUE[r].badge)}</strong>
-                                {t(CLE_RISQUE[r].phrase)}
+                                {t(clePhraseRisque(f.id, r))}
                             </li>
                         ))}
                     </ul>

@@ -158,6 +158,12 @@ app.use('/api', settingsAgentsRouter);
 const featuresRouter = require('./routes/features');
 app.use('/api/features', featuresRouter);
 
+// Arsenal du commercial, 01 : télécommande de poche, et les rappels datés
+// qu'elle crée (fonctionnalité `taches`). Routeurs d'une seule
+// fonctionnalité : chargés à la demande, comme ceux du haut (règle 5.2).
+app.use('/api/telecommande', routeurParesseux('telecommande', () => require('./routes/telecommande')));
+app.use('/api/rappels', routeurParesseux('taches', () => require('./routes/rappels')));
+
 const aiRouter = require('./routes/ai');
 app.use('/api', aiRouter);
 
