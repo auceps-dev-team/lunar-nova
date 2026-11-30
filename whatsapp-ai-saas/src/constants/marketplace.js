@@ -20,3 +20,15 @@ export const CLE_RISQUE = {
     'acces-externe': { badge: 'marketplaceRisqueAccesExterne', phrase: 'marketplaceRisqueAccesExternePhrase' },
     'execution-locale': { badge: 'marketplaceRisqueExecutionLocale', phrase: 'marketplaceRisqueExecutionLocalePhrase' },
 };
+
+// Phrase propre à une fonctionnalité, quand celle du risque ne dit pas
+// exactement ce qu'elle fait. La phrase d'automatisation parle de l'écoute des
+// conversations (commandes) ; la télécommande ne lit que la conversation avec
+// soi-même, et peut y écrire (retour sur le téléphone). Risque déclaré à titre
+// préventif, décision du mainteneur du 30/11/2026 : logiciel en bêta.
+const PHRASE_PROPRE = {
+    telecommande: { 'automatisation-whatsapp': 'marketplaceRisqueAutomatisationPhraseTelecommande' },
+};
+
+/** Clé de la phrase lue pour le risque `r` de la fonctionnalité `id`. */
+export const clePhraseRisque = (id, r) => (PHRASE_PROPRE[id] && PHRASE_PROPRE[id][r]) || CLE_RISQUE[r].phrase;

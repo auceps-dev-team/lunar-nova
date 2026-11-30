@@ -179,8 +179,9 @@ describe('Marketplace — confirmation des fonctionnalités à risque', () => {
 
     it('chaque risque du catalogue passe par la confirmation ; éteindre n\'en demande pas', async () => {
         const risquees = CATALOGUE.filter((f) => f.risques.length).map((f) => f.id);
-        expect(risquees.sort()).toEqual(['agents-cli-locaux', 'commandes', 'mcp-externe']);
-        const journal = ouvrir(etatAvec(['commandes', 'notes-vocales']));
+        // telecommande : à titre préventif (décision du 30/11/2026, logiciel en bêta).
+        expect(risquees.sort()).toEqual(['agents-cli-locaux', 'commandes', 'mcp-externe', 'telecommande']);
+        const journal = ouvrir(etatAvec(['commandes', 'notes-vocales', 'telecommande']));
         await waitFor(() => expect(carte('commandes')).not.toBeNull());
 
         fireEvent.click(interrupteur('commandes'));
@@ -188,11 +189,19 @@ describe('Marketplace — confirmation des fonctionnalités à risque', () => {
         fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Activer' }));
         await waitFor(() => expect(interrupteur('commandes')).toHaveAttribute('aria-checked', 'true'));
 
+        // Même risque, phrase propre : la télécommande ne lit que la conversation avec soi-même.
+        fireEvent.click(interrupteur('telecommande'));
+        expect(screen.getByRole('alertdialog')).toHaveTextContent(fr.marketplaceRisqueAutomatisationPhraseTelecommande);
+        expect(screen.getByRole('alertdialog')).not.toHaveTextContent(fr.marketplaceRisqueAutomatisationPhrase);
+        fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Activer' }));
+        await waitFor(() => expect(interrupteur('telecommande')).toHaveAttribute('aria-checked', 'true'));
+
         fireEvent.click(interrupteur('mcp-externe'));
         expect(screen.queryByRole('alertdialog')).toBeNull();
         await waitFor(() => expect(interrupteur('mcp-externe')).toHaveAttribute('aria-checked', 'false'));
         expect(puts(journal).map((r) => [r.chemin, r.corps.enabled])).toEqual([
             ['/api/features/commandes', true],
+            ['/api/features/telecommande', true],
             ['/api/features/mcp-externe', false],
         ]);
     });

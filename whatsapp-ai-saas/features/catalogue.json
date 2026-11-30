@@ -293,7 +293,7 @@
       "defaut": true,
       "noyau": false,
       "dependances": [],
-      "risques": [],
+      "risques": ["automatisation-whatsapp"],
       "surfaces": {
         "routes": ["/telecommande"],
         "menu": ["telecommande"],
