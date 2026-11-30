@@ -1,6 +1,11 @@
 # Project Progress: WaCopilote
 
 ## Completed Milestones
+- [x] **Marketplace, télécommande de poche & historique des notifications (v1.53.0, 2026-11-30)** :
+  - Marketplace des fonctionnalités de bout en bout : backend, MCP, CLI et interface (ticket #30, PR #39 à #45) ; avertissement préventif sur le CRM, les commandes et la télécommande (#46, #47).
+  - Premier logiciel de l'« arsenal du commercial » : télécommande de poche (#46), essayée sur une session WhatsApp réelle du 28 au 30/11.
+  - Historique des notifications dans la cloche (#43).
+  - Restant : la PR 5 du Marketplace (panneau CLI/MCP), le budget de poids en CI (règle 5.6), les logiciels 02 à 19 de l'arsenal.
 - [x] **Facture depuis une commande & dépendances interface/outillage (v1.52.5, 2026-11-28)** :
   - Fusion de la PR #22 (avec #26 : React 19.3, règles react-hooks 7.1, correctif facture ouverte depuis une commande WhatsApp), de la PR #33 (i18next 27, react-i18next 18, Vitest 5, jest-dom 8 ; clôture de #19 et #20) et de la PR #18 (ESLint 10.15.0).
   - Restant : openai 7.64 (#28, trop récente pour l'instant).
