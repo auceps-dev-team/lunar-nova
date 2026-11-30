@@ -1049,5 +1049,6 @@
   "tlcAstuceQuand": "Cuándo (en francés): aujourd'hui, demain, jeudi, 28/11, con o sin hora (15h, 15h30)",
   "featureTelecommande": "Control remoto de bolsillo",
   "featureTelecommandeDesc": "Controla WaCopilote desde tu teléfono: presupuestos, clientes, tareas y citas enviados en tu chat contigo mismo.",
-  "marketplaceRisqueAutomatisationPhraseTelecommande": "WaCopilote lee continuamente tu chat contigo mismo en WhatsApp Web para encontrar tus comandos. Si activas la respuesta en el teléfono, también reacciona y escribe allí por sí mismo. WhatsApp puede restringir o bloquear una cuenta cuyo uso le parezca automatizado."
+  "marketplaceRisqueAutomatisationPhraseTelecommande": "WaCopilote lee continuamente tu chat contigo mismo en WhatsApp Web para encontrar tus comandos. Si activas la respuesta en el teléfono, también reacciona y escribe allí por sí mismo. WhatsApp puede restringir o bloquear una cuenta cuyo uso le parezca automatizado.",
+  "marketplaceRisqueAutomatisationPhraseCrm": "El análisis de contactos verifica cada número en WhatsApp Web, uno tras otro, sin intervención entre dos números. WhatsApp puede restringir o bloquear una cuenta cuyo uso le parezca automatizado."
 }

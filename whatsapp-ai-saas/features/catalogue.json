@@ -45,7 +45,7 @@
       "defaut": true,
       "noyau": false,
       "dependances": [],
-      "risques": [],
+      "risques": ["automatisation-whatsapp"],
       "surfaces": {
         "routes": ["/wa/contacts", "/wa/contacts/add", "/wa/contacts/edit/:id", "/wa/contacts/import", "/wa/contact-lists", "/wa/segments"],
         "menu": ["wa-contacts", "wa-contacts-lists", "wa-segments"],

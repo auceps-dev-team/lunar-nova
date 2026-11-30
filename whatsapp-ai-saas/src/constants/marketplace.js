@@ -25,9 +25,12 @@ export const CLE_RISQUE = {
 // exactement ce qu'elle fait. La phrase d'automatisation parle de l'écoute des
 // conversations (commandes) ; la télécommande ne lit que la conversation avec
 // soi-même, et peut y écrire (retour sur le téléphone). Risque déclaré à titre
-// préventif, décision du mainteneur du 30/11/2026 : logiciel en bêta.
+// préventif, décision du mainteneur du 30/11/2026 : logiciel en bêta. Le CRM
+// le porte au même titre : la vérification des numéros interroge WhatsApp
+// pour chaque contact (décision du même jour).
 const PHRASE_PROPRE = {
     telecommande: { 'automatisation-whatsapp': 'marketplaceRisqueAutomatisationPhraseTelecommande' },
+    crm: { 'automatisation-whatsapp': 'marketplaceRisqueAutomatisationPhraseCrm' },
 };
 
 /** Clé de la phrase lue pour le risque `r` de la fonctionnalité `id`. */

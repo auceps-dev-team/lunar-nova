@@ -1049,5 +1049,6 @@
   "tlcAstuceQuand": "Quand : aujourd'hui, demain, jeudi, 28/11, avec ou sans heure (15h, 15h30)",
   "featureTelecommande": "Télécommande de poche",
   "featureTelecommandeDesc": "Pilotez WaCopilote depuis votre téléphone : devis, clients, tâches et rendez-vous envoyés dans votre conversation avec vous-même.",
-  "marketplaceRisqueAutomatisationPhraseTelecommande": "WaCopilote lit en continu votre conversation avec vous-même dans WhatsApp Web pour y trouver vos commandes. Si vous activez la réponse sur le téléphone, il y réagit et y écrit lui-même. WhatsApp peut restreindre ou bannir un compte dont l'usage lui semble automatisé."
+  "marketplaceRisqueAutomatisationPhraseTelecommande": "WaCopilote lit en continu votre conversation avec vous-même dans WhatsApp Web pour y trouver vos commandes. Si vous activez la réponse sur le téléphone, il y réagit et y écrit lui-même. WhatsApp peut restreindre ou bannir un compte dont l'usage lui semble automatisé.",
+  "marketplaceRisqueAutomatisationPhraseCrm": "L'analyse des contacts vérifie chaque numéro dans WhatsApp Web, l'un après l'autre, sans intervention entre deux numéros. WhatsApp peut restreindre ou bannir un compte dont l'usage lui semble automatisé."
 }
