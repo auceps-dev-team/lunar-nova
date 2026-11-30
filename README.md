@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/auceps-dev-team/lunar-nova"><img src="https://img.shields.io/badge/version-1.52.5-blue.svg" alt="Version 1.52.5" /></a>
+  <a href="https://github.com/auceps-dev-team/lunar-nova"><img src="https://img.shields.io/badge/version-1.53.0-blue.svg" alt="Version 1.53.0" /></a>
   <a href="whatsapp-ai-saas/LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg" alt="License AGPL-3.0" /></a>
   <a href="#-open-source"><img src="https://img.shields.io/badge/open%20source-oui-brightgreen.svg" alt="Open Source" /></a>
   <a href="#-pourquoi-wacopilote-"><img src="https://img.shields.io/badge/Made%20in-%F0%9F%87%A8%F0%9F%87%BE%20C%C3%B4te%20d'Ivoire-orange.svg" alt="Made in Côte d'Ivoire" /></a>
@@ -140,6 +140,9 @@ npm run start:all
 - **Créateur de Devis & Factures PDF** : Génération instantanée de devis/factures téléchargeables en PDF (`InvoiceBuilder.jsx`) avec calcul de taxes et personnalisation d'entreprise. Une commande détectée dans WhatsApp ouvre une facture pré-remplie : profil de l'émetteur, client, message en première ligne *(corrigé en v1.52.5)*.
 - **Copywriter IA Multilingue** : Génération de posts réseaux sociaux, accroches publicitaires, broadcasts WhatsApp et articles de blog optimisés SEO.
 - **Analytique & Suivi des Coûts** : Suivi granulaire des tokens consommés, calcul des coûts par requête, logs d'erreurs et tableaux Recharts interactifs.
+- **Marketplace des fonctionnalités** *(v1.53.0)* : chaque fonctionnalité s'active ou s'éteint depuis une page. Éteinte, elle quitte le menu, son code n'est pas chargé, et ni l'API locale, ni le serveur MCP, ni le CLI ne la servent plus. Celles qui lisent ou actionnent WhatsApp Web (CRM et vérification des numéros, écoute des commandes, télécommande) demandent une confirmation avant d'être allumées : WhatsApp peut restreindre un compte dont l'usage lui semble automatisé.
+- **Télécommande de poche** *(v1.53.0)* : depuis le téléphone, une commande écrite dans sa conversation WhatsApp avec soi-même (`/d` devis, `/c` client, `/r` rendez-vous, `/t` tâche) est exécutée par WaCopilote sur le PC : devis brouillon, client au CRM, tâche dans la page Tâches. Plusieurs commandes par message, montants en FCFA comme on les écrit (30k, 1M500…), reprise et rattrapage après un arrêt. Réponse sur le téléphone en option (👍, ou « ❌ » avec la raison), éteinte par défaut.
+- **Historique des notifications** *(v1.53.0)* : la cloche de la barre du haut garde les 300 dernières notifications, avec leur source et un lien vers la page concernée.
 
 ---
 

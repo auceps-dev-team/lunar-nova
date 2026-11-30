@@ -1,5 +1,10 @@
 # Active Context: WaCopilote
 
+- **v1.53.0** — Marketplace, télécommande de poche, historique des notifications (+0.1.0), 30/11/2026 :
+  - **Marketplace (ticket #30, PR #39, #41, #42, #44, #45)** : catalogue `features/catalogue.json` (14 fonctionnalités), état en table `features` (v13) ; le backend refuse une route d'une fonctionnalité éteinte (403 `FEATURE_DISABLED`, `controleFonctionnalites.js`), charge ses routeurs à la demande et arrête ses tâches de fond (`quandDesactivee`) ; le serveur MCP et le CLI suivent l'état ; l'interface retire menu, routes et appels (page Marketplace, `GardeFonctionnalites`).
+  - **Avertissement préventif (décision du 30/11)** : `automatisation-whatsapp` porté par `crm` (vérification des numéros, #47), `commandes` et `telecommande`, avec une phrase propre à chacune (`clePhraseRisque`).
+  - **Télécommande de poche (arsenal 01, PR #46)** : commandes écrites dans la conversation avec soi-même (`backend/telecommande/`), migrations v14 à v17 (`rappels`, `telecommande_commandes`), rappels importés dans la page Tâches, retour sur le téléphone optionnel par gestes de confiance (`waDriverHost.cjs` : souris, saisir, touche).
+  - **Historique des notifications (PR #43)** : `notificationsHistorique` (300 entrées) dans la cloche, `CentreNotifications.jsx`.
 - **v1.52.5** — Facture ouverte depuis une commande, dépendances de l'interface et outillage (+0.0.1), 28/11/2026 :
   - **PR #22 (avec #26)** : une facture ouverte depuis une commande (`Orders.jsx` → `invoiceDraft` → `InvoiceBuilder.jsx`) garde le profil de l'émetteur, le client et le message WhatsApp en première ligne (`invoiceFromOrderDraft` lu une fois à l'initialisation, test `invoiceFromOrder.test.jsx`). Mise en conformité `eslint-plugin-react-hooks` 7.1.1 (`set-state-in-effect`, `immutability`) sur 13 fichiers et groupe Dependabot `application-mineures` (21 mises à jour dont React 19.3, Zustand 5.1, Recharts 3.11).
   - **PR #33 (remplace #19 et #20)** : `i18next` 27.2.2, `react-i18next` 18.0.3, `vitest` 5.1.1, `@vitest/coverage-v8` 5.1.1, `@testing-library/jest-dom` 8.0.0 — CI verte sans adaptation de code.

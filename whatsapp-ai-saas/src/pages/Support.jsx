@@ -48,6 +48,18 @@ const Support = () => {
 
     const changelog = [
         {
+            version: 'v1.53.0',
+            date: '2026-11-30',
+            changes: [
+                'Nouveauté — Marketplace : activez ou éteignez chaque fonctionnalité depuis une page. Une fonctionnalité éteinte quitte le menu, n\'est plus chargée et ne répond plus, ni dans l\'application, ni au serveur MCP, ni au CLI',
+                'Nouveauté — Télécommande de poche : depuis votre téléphone, écrivez une commande dans votre conversation WhatsApp avec vous-même (/d devis, /c client, /r rendez-vous, /t tâche). WaCopilote l\'exécute sur l\'ordinateur : devis brouillon, client au CRM, tâche dans la page Tâches. En option, il vous répond sur le téléphone (👍, ou « ❌ » avec la raison)',
+                'Nouveauté — Historique des notifications : la cloche garde vos 300 dernières notifications, avec un lien vers la page concernée',
+                'Prudence — Le CRM (vérification des numéros), l\'écoute des commandes et la télécommande demandent une confirmation avant d\'être allumés : WhatsApp peut restreindre un compte dont l\'usage lui semble automatisé',
+                'Changement — La transcription des notes vocales s\'active désormais depuis le Marketplace',
+                'Correctif — Plusieurs tâches ajoutées en même temps (par Ella, par exemple) ne partagent plus le même identifiant'
+            ]
+        },
+        {
             version: 'v1.52.5',
             date: '2026-11-28',
             changes: [
