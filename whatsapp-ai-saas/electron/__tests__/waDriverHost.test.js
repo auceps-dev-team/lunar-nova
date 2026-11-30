@@ -26,6 +26,9 @@ function fauxContenu({ id, type = 'webview', url = 'https://web.whatsapp.com/', 
             return `résultat:${code.length}`;
         },
         async loadURL(u) { c.charges.push(u); },
+        gestes: [],
+        sendInputEvent: (ev) => { c.gestes.push(ev); },
+        async insertText(t) { c.gestes.push({ texte: t }); },
         debugger: {
             isAttached: () => attache,
             attach: () => { attache = true; },
@@ -103,6 +106,41 @@ describe('waDriverHost', () => {
         await demander('list');
         contenus[0].detruire();
         expect(evenements).toContainEqual({ event: 'closed', pageId: 1 });
+    });
+
+    // Retour sur le téléphone (télécommande, 29/11/2026) : gestes de confiance,
+    // bornés quoi que demande le backend.
+    it('gestes : souris, saisie et deux touches, sur une page WhatsApp seulement', async () => {
+        expect(await demander('souris', { pageId: 1, geste: 'deplacer', x: 10.4, y: 20 })).toMatchObject({ ok: true });
+        expect(await demander('souris', { pageId: 1, geste: 'appuyer', x: 10, y: 20 })).toMatchObject({ ok: true });
+        expect(await demander('saisir', { pageId: 1, texte: '❌ /x' })).toMatchObject({ ok: true });
+        expect(await demander('touche', { pageId: 1, touche: 'Entree' })).toMatchObject({ ok: true });
+        expect(contenus[0].gestes).toEqual([
+            { type: 'mouseMove', x: 10, y: 20 },
+            { type: 'mouseDown', x: 10, y: 20, button: 'left', clickCount: 1 },
+            { texte: '❌ /x' },
+            { type: 'keyDown', keyCode: 'Enter' },
+            { type: 'keyUp', keyCode: 'Enter' },
+        ]);
+        // Hors de WhatsApp Web : refusé.
+        expect(await demander('souris', { pageId: 2, geste: 'deplacer', x: 1, y: 1 })).toMatchObject({ ok: false });
+        expect(contenus[1].gestes).toEqual([]);
+    });
+
+    it('gestes refusés : type inconnu, coordonnées hors bornes, texte trop long ou vide, autre touche', async () => {
+        for (const [op, params] of [
+            ['souris', { pageId: 1, geste: 'double', x: 1, y: 1 }],
+            ['souris', { pageId: 1, geste: 'deplacer', x: -1, y: 1 }],
+            ['souris', { pageId: 1, geste: 'deplacer', x: '5', y: 1 }],
+            ['souris', { pageId: 1, geste: 'deplacer', x: 1, y: 20000 }],
+            ['saisir', { pageId: 1, texte: 'x'.repeat(61) }],
+            ['saisir', { pageId: 1, texte: '' }],
+            ['touche', { pageId: 1, touche: 'Tab' }],
+            ['touche', { pageId: 1, touche: 'constructor' }],
+        ]) {
+            expect(await demander(op, params), `${op} ${JSON.stringify(params)}`).toMatchObject({ ok: false });
+        }
+        expect(contenus[0].gestes).toEqual([]);
     });
 
     it('une opération inconnue est refusée, sans exception', async () => {

@@ -11,6 +11,8 @@ import { createProfileSlice } from './state/profileSlice';
 import { createAgentsSlice } from './state/agentsSlice';
 import { createTasksSlice } from './state/tasksSlice';
 import { createInvoicesSlice } from './state/invoicesSlice';
+import { createFeaturesSlice } from './state/featuresSlice';
+import { createTelecommandeSlice } from './state/telecommandeSlice';
 
 
 // IndexedDB storage adapter for Zustand — replaces localStorage (5MB limit → hundreds of MB)
@@ -70,6 +72,8 @@ const useAppStore = create(
             ...createAgentsSlice(set, get),
             ...createTasksSlice(set, get),
             ...createInvoicesSlice(set, get),
+            ...createFeaturesSlice(set, get),
+            ...createTelecommandeSlice(set, get),
         }),
         {
             name: 'whatsapp-saas-storage',
@@ -79,7 +83,9 @@ const useAppStore = create(
             // that should be re-evaluated fresh on each app start from GitHub API.
             // Persisting it caused the stale update banner to persist even on the latest version.
             partialize: (state) => {
-                const { waAnalysis, updateAvailable, backendSettings, availableModels, ...rest } = state;
+                // fonctionnalites : reflet du backend, qui fait foi (state/featuresSlice.js) ;
+                // telecommande : reflet du backend, jamais persisté (state/telecommandeSlice.js).
+                const { waAnalysis, updateAvailable, backendSettings, availableModels, fonctionnalites, fonctionnalitesErreur, telecommande, ...rest } = state;
                 return withoutObsoleteKeys(rest);
             },
             // Ni réhydratées en mémoire : l'état persisté d'avant le retrait

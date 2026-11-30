@@ -21,14 +21,54 @@ const MCP_TOOLS = DOMAINS.flatMap((d) => d.definitions);
 // héritée d’Object.
 const HANDLERS = Object.assign(Object.create(null), ...DOMAINS.map((d) => d.handlers));
 
+// ── Marketplace (ticket #30, PR 3) ─────────────────────────────────────────
+// Un outil n'est listé et appelable que si sa fonctionnalité est active, et
+// aucun ne l'est si mcp-externe est éteinte. L'état est relu à chaque liste
+// et à chaque appel : ce serveur tourne dans un autre processus que
+// l'application, et l'utilisateur peut basculer pendant qu'un client est
+// connecté. La fonctionnalité de chaque outil vient du catalogue
+// (featuresCatalogue.test.js vérifie que chaque outil y figure).
+const features = require('../features');
+const { fonctionnalites } = require('../featuresCatalogue');
+
+const FONCTIONNALITE_DE_L_OUTIL = new Map(fonctionnalites.flatMap((f) => f.surfaces.mcp.map((outil) => [outil, f.id])));
+
+class OutilDesactive extends Error {
+    constructor(outil, feature) {
+        super(feature === 'mcp-externe'
+            ? 'La fonctionnalité « mcp-externe » est désactivée : le serveur MCP de WaCopilote n\'est pas disponible.'
+            : `La fonctionnalité « ${feature} » est désactivée : l'outil « ${outil} » n'est pas disponible.`);
+        this.code = 'FEATURE_DISABLED';
+        this.feature = feature;
+    }
+}
+
+const activesMaintenant = async () => new Set((await features.etat()).filter((f) => f.enabled).map((f) => f.id));
+
+/**
+ * Outils disponibles maintenant : ceux des fonctionnalités actives, aucun si
+ * mcp-externe est éteinte. Un outil absent du catalogue n'est jamais listé.
+ */
+async function outilsDisponibles() {
+    const actives = await activesMaintenant();
+    if (!actives.has('mcp-externe')) return [];
+    return MCP_TOOLS.filter((outil) => actives.has(FONCTIONNALITE_DE_L_OUTIL.get(outil.name)));
+}
+
 /**
  * Traite l'exécution d'un outil MCP.
+ * @throws {OutilDesactive} si mcp-externe ou la fonctionnalité de l'outil est éteinte
  */
 async function handleToolCall(name, args) {
     const handler = HANDLERS[name];
     if (!handler) {
         throw new Error(`Outil inconnu : '${name}'`);
     }
+    const actives = await activesMaintenant();
+    if (!actives.has('mcp-externe')) throw new OutilDesactive(name, 'mcp-externe');
+    // Un outil hors catalogue est refusé : on ne sait pas quelle fonctionnalité l'ouvre.
+    const feature = FONCTIONNALITE_DE_L_OUTIL.get(name);
+    if (!actives.has(feature)) throw new OutilDesactive(name, feature || 'inconnue');
     return handler(args);
 }
 
@@ -36,6 +76,10 @@ async function handleToolCall(name, args) {
  * Démarre le serveur MCP en écoute sur stdio selon la spécification JSON-RPC 2.0.
  */
 async function startMcpServer() {
+    // mcp-externe éteinte : le serveur ne démarre pas (le CLI le vérifie déjà
+    // avant de l'appeler ; ceci couvre un autre appelant).
+    if (!(await features.estActive('mcp-externe'))) throw new OutilDesactive(null, 'mcp-externe');
+
     // Redirection stricte de console.log vers stderr pendant toute l'exécution du serveur MCP.
     // Garantit l'immunité absolue contre la pollution du canal JSON-RPC sur stdout.
     console.log = (...args) => {
@@ -55,6 +99,7 @@ async function startMcpServer() {
                 code: error.code || -32000,
                 message: error.message || 'Erreur interne MCP'
             };
+            if (error.data) payload.error.data = error.data;
         } else {
             payload.result = result;
         }
@@ -99,7 +144,7 @@ async function startMcpServer() {
                     break;
 
                 case 'tools/list':
-                    sendResponse(id, { tools: MCP_TOOLS });
+                    sendResponse(id, { tools: await outilsDisponibles() });
                     break;
 
                 case 'tools/call': {
@@ -125,7 +170,9 @@ async function startMcpServer() {
             }
         } catch (err) {
             if (id !== undefined && id !== null) {
-                sendResponse(id, null, { code: -32000, message: err.message });
+                // Outil éteint : le client reçoit le motif lisible par programme.
+                const data = err instanceof OutilDesactive ? { code: err.code, feature: err.feature } : undefined;
+                sendResponse(id, null, { code: -32000, message: err.message, data });
             }
         }
     });
@@ -136,6 +183,8 @@ async function startMcpServer() {
 
 module.exports = {
     MCP_TOOLS,
+    outilsDisponibles,
     handleToolCall,
-    startMcpServer
+    startMcpServer,
+    OutilDesactive
 };

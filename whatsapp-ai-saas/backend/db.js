@@ -434,6 +434,55 @@ async function runInitDB() {
             )`,
             ...(versionAuDemarrage > 0 ? requetesFonctionnalitesInstallationExistante() : [])
         ]);
+
+        // v14 (28/11/2026) : arsenal du commercial, 01. Rappels datés, partagés
+        // par les logiciels qui créent des tâches (télécommande, promesses,
+        // appels manqués), et journal de la télécommande. Dates en ISO 8601.
+        await migrateTo(14, [
+            `CREATE TABLE IF NOT EXISTS rappels (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                titre TEXT NOT NULL,
+                client TEXT,
+                echeance TEXT,
+                source TEXT NOT NULL,
+                statut TEXT NOT NULL DEFAULT 'a-faire',
+                cree_le TEXT NOT NULL,
+                fait_le TEXT
+            )`,
+            `CREATE TABLE IF NOT EXISTS telecommande_commandes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                instance_id TEXT,
+                recu_le TEXT NOT NULL,
+                texte TEXT NOT NULL,
+                commande TEXT,
+                statut TEXT NOT NULL,
+                resultat TEXT,
+                erreur TEXT
+            )`
+        ]);
+
+        // v15 (28/11/2026) : rattrapage de la télécommande. Identifiant du
+        // message WhatsApp et heure d'envoi, pour exécuter une seule fois une
+        // commande revue dans la conversation ouverte. En ALTER, et non dans la
+        // v14 : une base où la v14 était déjà passée ne la rejoue pas.
+        await migrateTo(15, [
+            'ALTER TABLE telecommande_commandes ADD COLUMN message_id TEXT',
+            'ALTER TABLE telecommande_commandes ADD COLUMN envoye_le TEXT'
+        ]);
+
+        // v16 (28/11/2026) : rappels remis à la page Tâches. Les tâches vivent
+        // dans le store de l'interface ; le backend y dépose les rappels,
+        // l'interface les importe puis acquitte (transfere_le).
+        await migrateTo(16, [
+            'ALTER TABLE rappels ADD COLUMN transfere_le TEXT'
+        ]);
+
+        // v17 (29/11/2026) : un message de la télécommande peut porter
+        // plusieurs commandes, une ligne du journal chacune. `message` garde le
+        // message entier, sur lequel se juge le doublon.
+        await migrateTo(17, [
+            'ALTER TABLE telecommande_commandes ADD COLUMN message TEXT'
+        ]);
         await synchroniserFonctionnalites(client);
 
         // Doit tourner après la création de toutes les tables, et avant que la
@@ -465,8 +514,8 @@ async function runInitDB() {
 // (agents-cli-locaux, décision du 28/11) reste donc active chez l'utilisateur
 // qui met à jour : elle marchait avant la v13.
 const FONCTIONNALITES_V13 = [
-    'noyau', 'crm', 'verification-numeros', 'commandes', 'notes-vocales', 'prospection',
-    'pipeline', 'agents', 'redaction', 'devis-factures', 'analyses', 'taches',
+    'noyau', 'crm', 'commandes', 'notes-vocales', 'prospection', 'pipeline', 'agents',
+    'redaction', 'devis-factures', 'analyses', 'taches',
     'mcp-externe', 'agents-cli-locaux'
 ];
 
@@ -491,14 +540,26 @@ function requetesFonctionnalitesInstallationExistante() {
  * par une mise à jour). Une ligne existante n'est jamais modifiée : changer
  * une valeur par défaut dans le catalogue ne touche que les nouvelles
  * installations.
+ *
+ * Une seule transaction (règle 5.7 de l'étude : pas de régression au
+ * démarrage). Mesuré le 28/11 sur un fichier SQLite temporaire, médiane de 7
+ * essais : 13 insertions validées une à une coûtent 58 ms sur une base neuve,
+ * contre 7 ms en une transaction ; au redémarrage, 3 ms contre 2.
  */
 async function synchroniserFonctionnalites(client) {
     const { fonctionnalites } = require('./featuresCatalogue');
-    for (const f of fonctionnalites) {
-        await client.query(
-            'INSERT OR IGNORE INTO features (id, enabled) VALUES ($1, $2)',
-            [f.id, f.noyau || f.defaut ? 1 : 0]
-        );
+    await client.query('BEGIN');
+    try {
+        for (const f of fonctionnalites) {
+            await client.query(
+                'INSERT OR IGNORE INTO features (id, enabled) VALUES ($1, $2)',
+                [f.id, f.noyau || f.defaut ? 1 : 0]
+            );
+        }
+        await client.query('COMMIT');
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
     }
 }
 

@@ -5,12 +5,17 @@ import { useTranslation } from 'react-i18next';
 import useAppStore from '../../store';
 import CustomSelect from '../../components/CustomSelect';
 import { API_BASE_URL } from '../../config';
+import useFonctionnalite from '../../hooks/useFonctionnalite';
 
 export default function Prospection() {
     // Internationalisation partielle : les notifications et libellés de logique
     // sont traduits via t() ; les libellés statiques du JSX restent à traduire.
     const { t } = useTranslation();
     const showAppNotification = useAppStore(state => state.showAppNotification);
+    // Listes, segments et import des prospects : fonctionnalité `crm`, dont
+    // la prospection ne dépend pas. Sans elle, la recherche et l'export CSV
+    // restent, l'import dans le CRM disparaît.
+    const crmActif = useFonctionnalite('crm');
 
     const query = useAppStore(state => state.prospectSearchQuery) || '';
     const setQuery = useAppStore(state => state.setProspectSearchQuery);
@@ -31,17 +36,17 @@ export default function Prospection() {
     const [goAfricaSubcategory, setGoAfricaSubcategory] = useState('');
     const [isRefreshingMetadata, setIsRefreshingMetadata] = useState(false);
 
-    const fetchMetadata = async () => {
+    const fetchMetadata = async (crm) => {
         try {
             const [listsRes, segmentsRes, goAfricaRes] = await Promise.all([
-                fetch(API_BASE_URL + '/api/wa/contact-lists'),
-                fetch(API_BASE_URL + '/api/wa/segments'),
+                crm === true ? fetch(API_BASE_URL + '/api/wa/contact-lists') : null,
+                crm === true ? fetch(API_BASE_URL + '/api/wa/segments') : null,
                 fetch(API_BASE_URL + '/api/prospection/goafrica-metadata').catch(() => null)
             ]);
-            const listsData = await listsRes.json();
-            const segmentsData = await segmentsRes.json();
-            if (listsData.status === 'success') setAllLists(listsData.data);
-            if (segmentsData.status === 'success') setAllSegments(segmentsData.data);
+            const listsData = listsRes ? await listsRes.json() : null;
+            const segmentsData = segmentsRes ? await segmentsRes.json() : null;
+            if (listsData?.status === 'success') setAllLists(listsData.data);
+            if (segmentsData?.status === 'success') setAllSegments(segmentsData.data);
             
             if (goAfricaRes && goAfricaRes.ok) {
                 const gaData = await goAfricaRes.json();
@@ -63,7 +68,7 @@ export default function Prospection() {
             const result = await response.json();
             if (result.success) {
                 showAppNotification(result.message || t('metaUpdateStarted'), 'success');
-                fetchMetadata();
+                fetchMetadata(crmActif);
             } else {
                 showAppNotification(result.error || t('errorUnknown'), 'error');
             }
@@ -125,8 +130,8 @@ export default function Prospection() {
 
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- chargement asynchrone : l'état n'est modifié qu'après un await (faux positif, voir eslint.config.js)
-        fetchMetadata();
-    }, []);
+        fetchMetadata(crmActif);
+    }, [crmActif]);
 
     const handleSearch = async (e) => {
         e.preventDefault();
@@ -597,6 +602,7 @@ export default function Prospection() {
                                 <Download className="h-4 w-4" />
                                 Exporter CSV
                             </button>
+                            {crmActif !== false && (
                             <button
                                 onClick={() => setIsImportModalOpen(true)}
                                 className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium text-sm flex items-center gap-2 transition-colors shadow-sm"
@@ -604,6 +610,7 @@ export default function Prospection() {
                                 <Database className="h-4 w-4" />
                                 Importer dans le CRM
                             </button>
+                            )}
                         </div>
                     </div>
                     

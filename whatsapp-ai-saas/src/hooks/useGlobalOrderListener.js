@@ -5,10 +5,15 @@ import i18n from '../i18n';
 
 let globalEventSource = null;
 
-export function useGlobalOrderListener(isRoot = false) {
+/**
+ * @param {boolean} isRoot vrai pour l'instance montée par App, qui porte le flux SSE
+ * @param {boolean|null} actif état de la fonctionnalité `commandes` (useFonctionnalite) :
+ *   rien n'est demandé au backend tant qu'il ne vaut pas true.
+ */
+export function useGlobalOrderListener(isRoot = false, actif = true) {
     const instanceId = useAppStore(s => s.iolInstanceId);
     const isListening = useAppStore(s => s.isIolActive);
-    
+
     const setIolInstanceId = useAppStore(s => s.setIolInstanceId);
     const setIsListening = useAppStore(s => s.setIsIolActive);
     const setOrders = useAppStore(s => s.setIolOrders);
@@ -16,9 +21,18 @@ export function useGlobalOrderListener(isRoot = false) {
     const [isConnecting, setIsConnecting] = useState(false);
     const [error, setError] = useState(null);
 
+    // Commandes éteintes dans le Marketplace : le backend a détaché ses
+    // écoutes (orderListener, features.quandDesactivee). L'interface cesse de
+    // se croire à l'écoute, y compris au démarrage, où isIolActive vient du
+    // stockage local. Rallumer ne relance pas l'écoute : l'utilisateur la
+    // redémarre depuis la page des commandes.
+    useEffect(() => {
+        if (isRoot && actif === false && isListening) setIsListening(false);
+    }, [isRoot, actif, isListening, setIsListening]);
+
     // Initial load of orders and status when instanceId changes
     useEffect(() => {
-        if (!isRoot || !instanceId) return;
+        if (!isRoot || actif !== true || !instanceId) return;
 
         const checkStatus = async () => {
             try {
@@ -41,13 +55,13 @@ export function useGlobalOrderListener(isRoot = false) {
         };
 
         checkStatus();
-    }, [isRoot, instanceId, setIsListening, setOrders]);
+    }, [isRoot, actif, instanceId, setIsListening, setOrders]);
 
     // Handle Server-Sent Events (SSE) connection Globally
     useEffect(() => {
         if (!isRoot) return;
 
-        if (!isListening || !instanceId) {
+        if (actif !== true || !isListening || !instanceId) {
             if (globalEventSource) {
                 console.log(`[IOL Global] Stopping SSE stream...`);
                 globalEventSource.close();
@@ -97,7 +111,7 @@ export function useGlobalOrderListener(isRoot = false) {
 
         // We explicitly DO NOT return a cleanup function here.
         // The singleton is only torn down when isListening becomes false.
-    }, [isListening, instanceId, isRoot]);
+    }, [isListening, instanceId, isRoot, actif]);
 
     const startListening = useCallback(async (idToListen = null) => {
         const id = idToListen || instanceId;

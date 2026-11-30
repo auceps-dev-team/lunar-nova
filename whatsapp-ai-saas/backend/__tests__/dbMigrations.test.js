@@ -31,8 +31,12 @@ describe('db.js — migrations de schéma (SQLite en mémoire)', () => {
         const v = await db.pool.query('SELECT MAX(version) as v FROM schema_version');
         // v11 : retrait des réglages de la génération d'image (26/11/2026) ;
         // v12 : effacement de la clé Google Maps, carte sans clé (27/11/2026) ;
-        // v13 : table `features` du Marketplace (28/11/2026, featuresMigration.test.js).
-        expect(v.rows[0].v).toBe(13);
+        // v13 : table `features` du Marketplace (28/11/2026, featuresMigration.test.js) ;
+        // v14 : rappels datés et journal de la télécommande (arsenal 01, 28/11/2026) ;
+        // v15 : identifiant et heure d'envoi des commandes, pour le rattrapage ;
+        // v16 : rappels remis à la page Tâches (transfere_le) ;
+        // v17 : message entier de la télécommande (plusieurs commandes par message).
+        expect(v.rows[0].v).toBe(17);
     });
 
     it.runIf(sqlite3Available)('detected_orders porte l\'origine de la commande, « text » par défaut (v10)', async () => {

@@ -19,6 +19,15 @@ const WHATSAPP_ORIGIN = 'https://web.whatsapp.com';
 const NAVIGATION_TIMEOUT_MS = 15000;
 const NOM_LIAISON = /^__wac_[A-Za-z0-9_]{1,64}$/;
 
+// Gestes (télécommande, arsenal 01 : retour sur le téléphone, décidé par le
+// mainteneur le 29/11/2026). Événements de confiance, envoyés par Electron à
+// la webview — pas des événements simulés en JavaScript. Bornés quoi que
+// demande le backend : coordonnées dans la page, texte court, deux touches.
+const GESTES_SOURIS = { deplacer: 'mouseMove', appuyer: 'mouseDown', relacher: 'mouseUp' };
+const TOUCHES = { Entree: 'Enter', Echap: 'Escape' };
+const SAISIE_MAX = 60;
+const coordonnee = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10000;
+
 function estWhatsApp(url) {
     try { return new URL(url).origin === WHATSAPP_ORIGIN; } catch { return false; }
 }
@@ -104,6 +113,27 @@ function createWaDriverHost({ allWebContents, emit }) {
                 await c.debugger.sendCommand('Runtime.addBinding', { name });
                 s.liaisons.add(name);
             }
+            return true;
+        },
+        async souris({ pageId, geste, x, y }) {
+            if (!Object.prototype.hasOwnProperty.call(GESTES_SOURIS, geste) || !coordonnee(x) || !coordonnee(y)) {
+                throw new Error('geste de souris refusé');
+            }
+            const ev = { type: GESTES_SOURIS[geste], x: Math.round(x), y: Math.round(y) };
+            if (geste !== 'deplacer') Object.assign(ev, { button: 'left', clickCount: 1 });
+            page(pageId).sendInputEvent(ev);
+            return true;
+        },
+        async saisir({ pageId, texte }) {
+            if (typeof texte !== 'string' || !texte || texte.length > SAISIE_MAX) throw new Error('saisie refusée');
+            await page(pageId).insertText(texte);
+            return true;
+        },
+        async touche({ pageId, touche }) {
+            if (!Object.prototype.hasOwnProperty.call(TOUCHES, touche)) throw new Error(`touche refusée : ${touche}`);
+            const c = page(pageId);
+            c.sendInputEvent({ type: 'keyDown', keyCode: TOUCHES[touche] });
+            c.sendInputEvent({ type: 'keyUp', keyCode: TOUCHES[touche] });
             return true;
         },
     };

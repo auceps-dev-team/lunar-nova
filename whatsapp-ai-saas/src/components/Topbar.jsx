@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import useAppStore from '../store';
 import { useTranslation } from 'react-i18next';
 import CentreNotifications from './CentreNotifications';
+import TelecommandeBouton from './TelecommandeBouton';
 
 import '../styles/global.css';
 
-const Topbar = ({ activeInstance, currentTitle }) => {
+const Topbar = ({ activeInstance, currentTitle, instanceId = null }) => {
     const { t } = useTranslation();
     const tasks = useAppStore(state => state.tasks) || [];
 
@@ -24,9 +25,11 @@ const Topbar = ({ activeInstance, currentTitle }) => {
         if (currentTitle === '/dashboard') return t('dashboard');
         if (currentTitle === '/agent-pipeline') return t('agentPipeline');
         if (currentTitle === '/tasks') return t('tasks');
+        if (currentTitle === '/telecommande') return t('telecommande');
         if (currentTitle === '/invoice-builder') return t('invoiceBuilder');
         if (currentTitle === '/profile') return t('accountStrategy');
         if (currentTitle === '/settings') return t('appSettings');
+        if (currentTitle === '/marketplace') return t('marketplace');
         return t('workspace');
     };
 
@@ -56,6 +59,7 @@ const Topbar = ({ activeInstance, currentTitle }) => {
             </div>
 
             <div className="flex items-center gap-3">
+                <TelecommandeBouton activeId={instanceId} />
                 <CentreNotifications dueTasks={dueTasks} />
 
                 <Link to="/settings" className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors shadow-sm bg-white dark:bg-gray-800">
