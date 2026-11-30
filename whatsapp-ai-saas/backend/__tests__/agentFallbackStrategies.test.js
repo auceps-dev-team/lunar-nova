@@ -390,5 +390,48 @@ describe('agentFallbackRouter — stratégies d\'exécution (T2-T5, substitution
             expect(externalAgentRunner.executeExternalCli).not.toHaveBeenCalled();
             expect(mcpServer.handleToolCall).not.toHaveBeenCalled();
         });
+
+        // PR 5 : la détection des CLI lance des programmes du poste (`--version`
+        // de chaque CLI, et `gemini -p ping` avec la clé Gemini). Elle tournait
+        // à chaque ouverture des Réglages (channels-status) et à chaque appel
+        // d'agent (cascade), même agents-cli-locaux éteinte.
+        it('M6 — agents-cli-locaux éteinte : l\'état des canaux ne lance pas la détection des CLI', async () => {
+            const { getExecutionChannelsStatus } = require('../services/agentFallbackRouter');
+            externalAgentRunner.detectInstalledClis.mockClear();
+            await features.definir('agents-cli-locaux', false);
+
+            const status = await getExecutionChannelsStatus();
+
+            expect(externalAgentRunner.detectInstalledClis).not.toHaveBeenCalled();
+            expect(status.installedClis).toEqual([]);
+            expect(status.channels).toMatchObject({ geminiCli: false, claudeCli: false, ollamaCli: false });
+
+            // Témoin : rallumée, la détection tourne et les CLI sont vus.
+            await features.definir('agents-cli-locaux', true);
+            const rallume = await getExecutionChannelsStatus();
+            expect(externalAgentRunner.detectInstalledClis).toHaveBeenCalledTimes(1);
+            expect(rallume.channels).toMatchObject({ geminiCli: true, claudeCli: true });
+        });
+
+        it('M7 — agents-cli-locaux éteinte : un appel d\'agent ne lance pas la détection des CLI', async () => {
+            await db.setSetting('ai_execution_strategy', 'auto');
+            await db.setSetting('auto_fallback_enabled', 'true');
+            await features.definir('agents-cli-locaux', false);
+            externalAgentRunner.detectInstalledClis.mockClear();
+
+            const result = await executeAgentWithFallback({ personaId: 'copywriter', message: 'Bonjour' });
+
+            expect(result.response).toBe('Réponse API Gemini (mock)');
+            expect(externalAgentRunner.detectInstalledClis).not.toHaveBeenCalled();
+        });
+
+        it('M8 — mcp-externe éteinte : le canal MCP est signalé indisponible', async () => {
+            const { getExecutionChannelsStatus } = require('../services/agentFallbackRouter');
+            await features.definir('mcp-externe', false);
+            expect((await getExecutionChannelsStatus()).channels.mcpServer).toBe(false);
+
+            await features.definir('mcp-externe', true);
+            expect((await getExecutionChannelsStatus()).channels.mcpServer).toBe(true);
+        });
     });
 });

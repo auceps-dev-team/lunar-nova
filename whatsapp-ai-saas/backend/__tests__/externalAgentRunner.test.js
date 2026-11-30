@@ -153,13 +153,16 @@ describe('externalAgentRunner — service d\'exécution CLI externe', { timeout:
     });
 
     describe('detectInstalledClis', () => {
-        it('renvoie une liste contenant au moins node comme installé', async () => {
+        // La détection lance chaque commande avec `--version`, hors liste
+        // blanche (skipAllowanceCheck) : elle doit s'en tenir aux CLI que le
+        // backend a le droit de lancer. Elle essayait aussi python, node, git,
+        // gh et gcloud (PR 5 du ticket #30).
+        it('ne détecte que les CLI de la liste fermée', async () => {
             const detected = await detectInstalledClis();
-            expect(Array.isArray(detected)).toBe(true);
-            const nodeEntry = detected.find(d => d.command === 'node');
-            expect(nodeEntry).toBeDefined();
-            expect(nodeEntry.installed).toBe(true);
-            expect(nodeEntry.version).toBeTruthy();
+            expect(detected.map(d => d.command)).toEqual([...ALLOWED_COMMANDS]);
+            for (const entry of detected) {
+                expect(typeof entry.installed).toBe('boolean');
+            }
         }, 30000);
     });
 

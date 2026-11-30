@@ -74,24 +74,38 @@ async function getExecutionChannelsStatus() {
     const rawOpenaiKey = (await db.getSetting('openai_api_key', '')) || process.env.NVIDIA_API_KEY || '';
     const hasOpenaiKey = Boolean(rawOpenaiKey && !rawOpenaiKey.includes('your-nvidia-key') && rawOpenaiKey.trim().length > 10);
 
+    // La détection lance des programmes du poste : `--version` de chaque CLI,
+    // et `gemini -p ping` avec la clé Gemini (pré-vol C6). Elle n'a lieu que si
+    // agents-cli-locaux est active (Marketplace, ticket #30) : éteinte, la
+    // fonctionnalité n'exécute rien, ni à l'ouverture des Réglages ni à chaque
+    // appel d'agent, et ses canaux sont signalés indisponibles.
+    const [cliOuverts, mcpOuvert] = await Promise.all([
+        features.estActive(FONCTIONNALITE_DU_CANAL.cli),
+        features.estActive(FONCTIONNALITE_DU_CANAL.mcp)
+    ]);
+
     let installedClis = [];
-    try {
-        installedClis = await externalAgentRunner.detectInstalledClis();
-    } catch {
-        installedClis = [];
+    if (cliOuverts) {
+        try {
+            installedClis = await externalAgentRunner.detectInstalledClis();
+        } catch {
+            installedClis = [];
+        }
     }
 
     const isInstalled = (cmd) => Boolean(installedClis.find(c => c.command === cmd && c.installed));
 
     // Le serveur MCP est livré avec l'application (même arborescence) : le
     // canal est disponible dès que le module se résout — vérification à coût
-    // nul plutôt qu'un `true` aveugle.
+    // nul plutôt qu'un `true` aveugle — et que mcp-externe est active.
     let mcpServerAvailable = false;
-    try {
-        require.resolve('../mcp/wacopiloteMcpServer');
-        mcpServerAvailable = true;
-    } catch {
-        mcpServerAvailable = false;
+    if (mcpOuvert) {
+        try {
+            require.resolve('../mcp/wacopiloteMcpServer');
+            mcpServerAvailable = true;
+        } catch {
+            mcpServerAvailable = false;
+        }
     }
 
     // C4 : les lectures de clés ci-dessus (db.getSetting → decrypt) ont pu

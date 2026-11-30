@@ -204,12 +204,19 @@ WaCopilote intègre un moteur de résilience agentique (`backend/services/agentF
   - `⚡ Protocole MCP stdio` : Exécution via le serveur MCP standardisé.
 - **Résilience et Zéro Blocage** : Si un agent est configuré sur un modèle tiers (ex: NVIDIA/Llama) sans clé API configurée, le routeur bascule automatiquement sur les canaux disponibles (Gemini Cloud API, Gemini CLI local `@google/gemini-cli`, Claude Code CLI, etc.) sans jamais renvoyer d'erreur bloquante à l'utilisateur.
 - **Tableau de bord temps réel** : Détection dynamique et badges d'état des canaux opérationnels (`GET /api/settings/channels-status`).
+- **Canaux locaux et Marketplace** *(v1.53.0)* : les canaux `CLI` et `MCP` s'ouvrent par les fonctionnalités « Agents CLI locaux » et « MCP externe ». Éteints, ils ne sont pas employés : une stratégie qui les choisit est alors sans effet, et les appels passent par l'API. *Après la v1.53.0*, ils ne sont pas non plus détectés, les badges des Réglages les disent « éteint », et une stratégie sans effet est signalée.
 
 ---
 
 ## 💻 Bridge CLI & Protocoles Agentiques (MCP)
 
 À partir de la **version 1.44.0**, WaCopilote intègre une architecture **CLI bidirectionnelle** et un serveur **Model Context Protocol (MCP)** complet permettant une interopérabilité totale avec vos terminaux, scripts d'automatisation, et IDEs agentiques (Claude Code, Cursor, Antigravity, VS Code). La **version 1.45.0** étend cette surface à (quasi) toutes les actions métier : prospection, listes de contacts, plannings (Kanban), documents, devis et instances WhatsApp (la génération photo, présente jusqu'en v1.50.2, a été retirée en v1.51.0).
+
+**Accès externes, réglés dans le Marketplace** *(v1.53.0)*. Deux fonctionnalités ouvrent WaCopilote à des programmes extérieurs. Chacune demande une confirmation à l'activation, avec une phrase qui dit ce qu'elle permet :
+- **MCP externe**, active par défaut : le serveur MCP (`wacopilote mcp`) offert aux IDE et agents extérieurs, et le canal `mcp` du routeur d'agents (§2) ;
+- **Agents CLI locaux**, éteinte par défaut sur une installation neuve : les agents en ligne de commande installés sur le poste, pour le canal `cli` du routeur d'agents et la console de test des Réglages (§3). Une installation mise à jour depuis la 1.52 la garde active, car elle marchait avant.
+
+Une fonctionnalité éteinte n'ouvre plus rien. Le contrôle est fait par le backend, le serveur MCP et le CLI, pas seulement par l'interface. **Aucun outil MCP ni aucune commande CLI ne change cet état** : seule la page Marketplace le fait, donc vous.
 
 ### 1. Contrôle Inbound : Pilotez WaCopilote depuis votre Terminal
 
@@ -258,6 +265,8 @@ npx wacopilote instances open-chat --instance wa-tab-123 --phone 2250700000000 -
 npx wacopilote status
 ```
 
+Chaque commande relève d'une fonctionnalité du Marketplace (`features/catalogue.json`). Celle d'une fonctionnalité éteinte sort avec le code 1 et un message qui la nomme, en JSON avec `--json`. Le CLI lui-même ne dépend d'aucune fonctionnalité d'accès externe : c'est vous qui le lancez, avec vos droits, sur la même base que l'application.
+
 ### 2. Intégration MCP (Claude Code, Cursor, Antigravity)
 
 WaCopilote intègre nativement un serveur MCP standard sur `stdio` (`backend/mcp/wacopiloteMcpServer.js`) :
@@ -275,23 +284,43 @@ Ajoutez simplement la configuration suivante dans votre `claude_desktop_config.j
 }
 ```
 
-**Outils MCP exposés nativement (v1.45.0) :**
-- **Agents** : `list_agents`, `call_agent`.
-- **Prospection & Pipeline** : `prospect_leads`, `run_pipeline` (composite prospection → liste → messages → planning), `create_pipeline_run`, `save_pipeline_contacts`, `generate_pipeline_messages`, `organize_pipeline`, `list_pipeline_cards`, `update_pipeline_card_stage`.
-- **Documents** : `list_documents`, `get_document`, `create_document`, `update_document`, `delete_document`.
-- **Devis** : `list_quotes`, `get_quote`, `create_quote`, `update_quote`, `export_quote_pdf`.
-- **Instances WhatsApp** : `list_instances`, `open_whatsapp_chat` (pilotage d'une instance déjà authentifiée — la création d'une nouvelle instance reste une action humaine).
-- **Commandes** : `get_orders`.
+**Ce que la fonctionnalité « MCP externe » ouvre** *(v1.53.0)* :
+- `wacopilote mcp` ne démarre que si elle est active.
+- Le serveur relit l'état des fonctionnalités à chaque `tools/list` et à chaque `tools/call`. Si vous éteignez « MCP externe » pendant qu'un client est connecté, la liste devient vide et les appels sont refusés (`FEATURE_DISABLED`). Une autre fonctionnalité éteinte retire de même ses outils.
+- Un client connecté agit avec vos droits sur la base de WaCopilote, dans la limite des fonctionnalités actives. Il lit et modifie contacts, segments, documents et devis. Il lance prospections et pipelines, lit les commandes détectées et appelle les agents. Il ouvre aussi une conversation WhatsApp avec un message pré-rempli, sans l'envoyer.
+- Ce qu'il lit comprend des contenus écrits par des tiers : messages des commandes, fiches de prospects. Un client MCP doit les traiter comme tels.
+- `call_agent` passe par le routeur d'agents. Si « Agents CLI locaux » est active, l'appel peut donc être confié à un agent CLI du poste (§3).
+- Le canal `mcp` du routeur d'agents (stratégie « MCP », dernier repli de la cascade) exige aussi « MCP externe ».
+
+**Outils, par fonctionnalité** (32, liste tenue par `features/catalogue.json`) :
+
+| Fonctionnalité | Outils MCP |
+|---|---|
+| Noyau (toujours active) | `list_instances`, `open_whatsapp_chat` (instance déjà authentifiée ; en créer une reste un scan QR humain) |
+| CRM | `list_segments`, `create_segment`, `delete_segment`, `list_contacts`, `get_contact`, `create_contact`, `update_contact`, `delete_contact`, `assign_contacts_to_segment` |
+| Commandes | `get_orders` |
+| Prospection | `prospect_leads` |
+| Pipeline agentique | `run_pipeline` (prospection → liste → messages → planning), `create_pipeline_run`, `save_pipeline_contacts`, `generate_pipeline_messages`, `organize_pipeline`, `list_pipeline_cards`, `update_pipeline_card_stage` |
+| Agents IA | `list_agents`, `call_agent` |
+| Rédaction | `list_documents`, `get_document`, `create_document`, `update_document`, `delete_document` |
+| Devis et factures | `list_quotes`, `get_quote`, `create_quote`, `update_quote`, `export_quote_pdf` |
 
 > **Gouvernance des actions à risque** : l'envoi effectif d'un message WhatsApp reste une action humaine — le CLI et le MCP ouvrent la conversation sur une instance déjà authentifiée, ils ne l'envoient pas à votre place. Les actions de lecture/génération (recherche, texte, image, devis) restent autonomes.
 
 **Fiabilité du flux CLI/MCP.** `backend/__tests__/cliMcpFlow.test.js` ouvre une vraie session MCP sur `stdio` (subprocess `wacopilote mcp`, protocole JSON-RPC réel — pas un appel de fonction en process) et vérifie bout en bout : la pureté du flux `stdout` sur toute une session (aucune ligne non-JSON, condition nécessaire pour tout client MCP strict), la cohérence des données entre le CLI et le MCP lancés comme deux process indépendants (même base SQLite), et la résilience de la session après l'échec d'un appel d'outil.
 
-### 3. Délégation Outbound : WaCopilote appelle vos Outils CLI Machine
+### 3. Délégation Outbound : WaCopilote appelle vos agents CLI
 
-WaCopilote peut à son tour déléguer des tâches complexes (génération de fiches produits, analyse de code, scripts d'automatisation) aux outils CLI déjà installés sur votre poste de travail (`gemini`, `claude`, `aider`, `ollama`, `python`, `node`, `git`).
-- **Isolation & Sécurité** : Liste blanche de commandes configurables depuis `Paramètres > Bridge CLI`.
-- **Gouvernance & Timeout** : Gestion des dépassements de délais d'exécution et assainissement des arguments pour prévenir toute injection shell.
+WaCopilote peut confier un appel d'agent à un agent en ligne de commande installé sur le poste. C'est la fonctionnalité **« Agents CLI locaux »** du Marketplace, éteinte par défaut sur une installation neuve.
+
+**Ce qu'elle ouvre** *(lu dans `backend/services/externalAgentRunner.js` et `agentFallbackRouter.js`, après la v1.53.0)* :
+- **Quels programmes** : une liste fermée, `gemini` (ou `gemini-cli`), `claude`, `aider` et `ollama`, lancés avec vos droits d'utilisateur. Jamais un programme désigné par une requête, et la liste n'est pas modifiable par réglage (v1.51.1).
+- **Quand** : avec la stratégie d'appel « CLI », dans la cascade de repli automatique (Gemini CLI, puis Claude Code), pour un agent dont le fournisseur est forcé sur `cli`, et depuis la console de test des Réglages. Celle-ci lance `wacopilote run`, le CLI de WaCopilote lui-même.
+- **Ce qu'ils reçoivent** : la consigne de l'agent et votre message, en argument. Pas le contenu écrit par des tiers : un appel qui porte des messages WhatsApp ou des fiches de prospects n'emprunte jamais ce canal. Leur environnement est réduit à une liste fermée de variables (chemins, profil, proxy), plus les identifiants propres à chaque CLI. Jamais la clé maître, ni les clés des autres fournisseurs. Délai : 120 s.
+- **Détection** : pour afficher les agents installés, WaCopilote lance chacun des cinq noms avec `--version`. Si Gemini CLI est présent, il ajoute un pré-vol `gemini -p ping -o text`, avec votre clé Gemini si vous en avez enregistré une. La détection ne tourne que si la fonctionnalité est active : ouverture des Réglages et appels d'agents, avec un cache de 30 s, et de 5 min pour le pré-vol. *Jusqu'à la v1.53.0, elle tournait même éteinte, et essayait aussi `python`, `node`, `git`, `gh` et `gcloud`.*
+- **Ce que WaCopilote ne contrôle pas** : ce que fait un agent CLI une fois lancé (lire des fichiers, accéder au réseau) dépend de sa propre configuration et de ses autorisations.
+
+**Éteinte**, elle ne lance plus aucun programme, pas même la détection. La stratégie « CLI » est alors sans effet : les appels passent par votre fournisseur d'API, et les Réglages le signalent. `/api/cli/status`, `/api/cli/test-bridge` et `/api/cli/settings` répondent 403 `FEATURE_DISABLED`.
 
 ---
 
@@ -366,6 +395,8 @@ Vos conversations, vos contacts et vos clés d'API ne quittent jamais votre mach
 **Renforcé en v1.50.1** — le jeton d'authentification est vérifié avant toute lecture du corps des requêtes (un corps volumineux sans jeton était auparavant lu en entier avant d'être refusé) ; l'interface packagée applique une politique de sécurité du contenu (CSP) qui n'autorise que les scripts de l'application et de la connexion Google — vérifiée sans violation sur les 24 écrans, un script tiers injecté en témoin étant bien bloqué ; une origine web non autorisée reçoit un 403 propre plutôt qu'une erreur 500.
 
 **Renforcé en v1.51.1** — l'API locale ne lance plus que les assistants en ligne de commande connus (Gemini CLI, Claude Code, Aider, Ollama), jamais un programme désigné par la requête ; les messages de vos contacts (y compris la conversation que lit le copilote) et les fiches de prospects ne sont jamais confiés aux assistants qui agissent sur votre ordinateur ; les programmes lancés par l'application (assistants, transcription locale des vocaux) ne reçoivent ni la clé maître ni les clés d'API des autres fournisseurs ; aucun site extérieur ne s'ouvre dans une fenêtre de l'application (les liens partent dans votre navigateur), et seule la page de l'application peut obtenir le jeton de l'API locale ; Electron 45, version maintenue.
+
+**Accès externes réglés dans le Marketplace** *(v1.53.0)* — le serveur MCP offert aux agents extérieurs (« MCP externe ») et les agents en ligne de commande du poste (« Agents CLI locaux ») sont deux fonctionnalités qu'on active ou éteint. Leur activation demande une confirmation qui dit ce qu'elles permettent. Les agents CLI sont éteints par défaut sur une installation neuve. Éteints, ils ne lancent plus aucun programme, pas même la détection de leurs versions *(après la v1.53.0)*. Aucun outil MCP ni aucune commande CLI ne peut changer cet état. Détail : [Bridge CLI & Protocoles Agentiques](#-bridge-cli--protocoles-agentiques-mcp).
 
 **Limites connues, à corriger**
 

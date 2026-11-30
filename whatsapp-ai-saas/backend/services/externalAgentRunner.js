@@ -157,8 +157,13 @@ let lastClisCheckTime = 0;
 const CLIS_CACHE_TTL = 30000; // 30 secondes de cache en mémoire
 
 /**
- * Détecte les outils et CLI agentiques disponibles sur le système d'exploitation.
+ * Détecte les CLI d'agents installés sur le poste : ceux de la liste fermée
+ * (ALLOWED_COMMANDS), seuls programmes que le backend a le droit de lancer.
  * Teste la présence de chaque commande en tentant d'exécuter `--version`.
+ *
+ * La détection lançait aussi python, node, git, gh et gcloud, hors de la liste
+ * fermée depuis la v1.51.1 : rien ne pouvait plus les employer, et en
+ * production `node` désigne `process.execPath`, l'exécutable de l'application.
  *
  * @param {boolean} [forceRefresh=false]
  * @returns {Promise<Array<{ command: string, installed: boolean, version: string|null }>>}
@@ -169,18 +174,7 @@ async function detectInstalledClis(forceRefresh = false) {
         return cachedClis;
     }
 
-    const commandsToCheck = [
-        { name: 'gemini', flag: '--version' },
-        { name: 'gemini-cli', flag: '--version' },
-        { name: 'gcloud', flag: '--version' },
-        { name: 'claude', flag: '--version' },
-        { name: 'aider', flag: '--version' },
-        { name: 'ollama', flag: '--version' },
-        { name: 'python', flag: '--version' },
-        { name: 'node', flag: '--version' },
-        { name: 'git', flag: '--version' },
-        { name: 'gh', flag: '--version' }
-    ];
+    const commandsToCheck = ALLOWED_COMMANDS.map((name) => ({ name, flag: '--version' }));
 
     const results = await Promise.all(commandsToCheck.map(async (item) => {
         try {

@@ -9,12 +9,28 @@ import CustomSelect from '../components/CustomSelect';
 import { API_BASE_URL } from '../config';
 import { DEFAULT_MENU_ITEMS } from '../constants/menuItems';
 import { filtrerMenu } from '../utils/fonctionnalites';
+import useFonctionnalite from '../hooks/useFonctionnalite';
+
+// Stratégies d'appel qui passent par un canal local, et la fonctionnalité du
+// Marketplace qui l'ouvre (même table que FONCTIONNALITE_DU_CANAL dans
+// backend/services/agentFallbackRouter.js).
+const FONCTIONNALITE_DE_STRATEGIE = { cli: 'agents-cli-locaux', mcp: 'mcp-externe' };
+const NOM_DE_FONCTIONNALITE = { 'agents-cli-locaux': 'featureAgentsCliLocaux', 'mcp-externe': 'featureMcpExterne' };
 
 const Settings = () => {
     const { t } = useTranslation();
     const settings = useAppStore(state => state.appSettings) || { theme: 'light', language: 'en', model: 'gemini-pro-latest', allowAiRead: true };
     const updateSettings = useAppStore(state => state.updateSettings);
     const etatFonctionnalites = useAppStore(state => state.fonctionnalites);
+    // Canaux locaux (ticket #30, PR 5) : éteints, le backend ne les détecte
+    // plus et ne les emploie pas ; la page dit pourquoi au lieu de « absent ».
+    const cliActif = useFonctionnalite('agents-cli-locaux');
+    const mcpActif = useFonctionnalite('mcp-externe');
+    const eteinte = { 'agents-cli-locaux': cliActif === false, 'mcp-externe': mcpActif === false };
+    const optionStrategie = (valeur, description) => {
+        const id = FONCTIONNALITE_DE_STRATEGIE[valeur];
+        return id && eteinte[id] ? t('strategieEteinteOption', { nom: t(NOM_DE_FONCTIONNALITE[id]) }) : description;
+    };
     const hiddenMenuItems = settings.hiddenMenuItems || [];
 
     const toggleMenuItem = (id) => {
@@ -296,11 +312,25 @@ const Settings = () => {
                                 options={[
                                     { value: 'auto', label: '🔄 Auto-Fallback (Recommandé)', description: 'Bascule automatique sur le canal disponible' },
                                     { value: 'api', label: '☁️ API Cloud Direct', description: 'Gemini, OpenRouter, NVIDIA NIM, OpenAI' },
-                                    { value: 'cli', label: '💻 CLI Machine Local', description: 'Google Gemini CLI, Claude Code, Ollama' },
-                                    { value: 'mcp', label: '⚡ Protocole MCP stdio', description: 'JSON-RPC Model Context Protocol' },
+                                    { value: 'cli', label: '💻 CLI Machine Local', description: optionStrategie('cli', 'Google Gemini CLI, Claude Code, Ollama') },
+                                    { value: 'mcp', label: '⚡ Protocole MCP stdio', description: optionStrategie('mcp', 'JSON-RPC Model Context Protocol') },
                                 ]}
                             />
                         </div>
+
+                        {/* Le routeur ignore une stratégie dont le canal est éteint
+                            (canauxExclus) : le dire, plutôt que laisser croire
+                            que les appels passent par le CLI ou le MCP. */}
+                        {(() => {
+                            const id = FONCTIONNALITE_DE_STRATEGIE[backendSettings.ai_execution_strategy];
+                            if (!id || !eteinte[id]) return null;
+                            return (
+                                <p role="note" data-strategie-sans-effet={id} className="mt-3 text-xs text-amber-800 dark:text-amber-300">
+                                    {t('strategieSansEffet', { nom: t(NOM_DE_FONCTIONNALITE[id]) })}{' '}
+                                    <Link to="/marketplace" className="font-semibold underline">{t('marketplaceOuvrir')}</Link>
+                                </p>
+                            );
+                        })()}
 
                         {backendSettings.ai_execution_strategy === 'cli' && (
                             <div className="flex items-center justify-between pt-3 mt-3 border-t border-emerald-500/10 dark:border-emerald-500/20">
@@ -340,29 +370,43 @@ const Settings = () => {
                                     { ready: !!channelsStatus?.channels.openrouterApi, label: 'OpenRouter API' },
                                     { ready: !!channelsStatus?.channels.openaiApi, label: 'NVIDIA NIM / OpenAI' },
                                     { ready: true, label: 'Ollama (local)' },
-                                    { ready: !!channelsStatus?.channels.geminiCli, warn: geminiWarn, warnDetail: geminiEntry?.readiness?.detail, label: `Google Gemini CLI${cliVersion('gemini') ? ` (${cliVersion('gemini')})` : ''}` },
-                                    { ready: !!channelsStatus?.channels.claudeCli, label: `Claude Code CLI${cliVersion('claude') ? ` (${cliVersion('claude')})` : ''}` },
-                                    { ready: !!channelsStatus?.channels.ollamaCli, label: 'Ollama CLI' },
-                                    { ready: !!channelsStatus?.channels.mcpServer, label: 'Serveur MCP JSON-RPC' },
+                                    { ready: !!channelsStatus?.channels.geminiCli, warn: geminiWarn, warnDetail: geminiEntry?.readiness?.detail, label: `Google Gemini CLI${cliVersion('gemini') ? ` (${cliVersion('gemini')})` : ''}`, fonctionnalite: 'agents-cli-locaux' },
+                                    { ready: !!channelsStatus?.channels.claudeCli, label: `Claude Code CLI${cliVersion('claude') ? ` (${cliVersion('claude')})` : ''}`, fonctionnalite: 'agents-cli-locaux' },
+                                    { ready: !!channelsStatus?.channels.ollamaCli, label: 'Ollama CLI', fonctionnalite: 'agents-cli-locaux' },
+                                    { ready: !!channelsStatus?.channels.mcpServer, label: 'Serveur MCP JSON-RPC', fonctionnalite: 'mcp-externe' },
                                 ];
                                 if (!channelsStatus) {
                                     return <span className="text-[11px] text-gray-400 dark:text-gray-500">détection en cours…</span>;
                                 }
-                                return badges.map(b => (
+                                const unEteint = badges.some(b => b.fonctionnalite && eteinte[b.fonctionnalite]);
+                                return (<>
+                                {badges.map(b => {
+                                    // Éteint dans le Marketplace : ni détecté ni employé,
+                                    // à distinguer d'un binaire absent ou d'une clé manquante.
+                                    const off = !!(b.fonctionnalite && eteinte[b.fonctionnalite]);
+                                    return (
                                     <span
                                         key={b.label}
-                                        title={b.warnDetail || undefined}
+                                        data-canal-eteint={off ? b.fonctionnalite : undefined}
+                                        title={off ? t('marketplaceAvisEteinte', { nom: t(NOM_DE_FONCTIONNALITE[b.fonctionnalite]) }) : (b.warnDetail || undefined)}
                                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${
-                                            !b.ready
+                                            off
+                                                ? 'bg-gray-100 dark:bg-gray-900/60 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-800'
+                                                : !b.ready
                                                 ? 'bg-gray-100 dark:bg-gray-900/60 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-800 line-through'
                                                 : b.warn
                                                     ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
                                                     : 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                                         }`}
                                     >
-                                        {b.warn ? '🟡' : b.ready ? '🟢' : '⚪'} {b.label}{b.warn ? ` — ${t('cliProbeNotReady')}` : ''}
+                                        {off ? `⚪ ${b.label} — ${t('canalEteint')}` : <>{b.warn ? '🟡' : b.ready ? '🟢' : '⚪'} {b.label}{b.warn ? ` — ${t('cliProbeNotReady')}` : ''}</>}
                                     </span>
-                                ));
+                                    );
+                                })}
+                                {unEteint && (
+                                    <Link to="/marketplace" className="text-[11px] font-semibold text-primary underline">{t('marketplaceOuvrir')}</Link>
+                                )}
+                                </>);
                             })()}
                         </div>
                     </div>

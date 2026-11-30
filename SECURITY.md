@@ -37,6 +37,7 @@ Ce que nous protégeons, et comment :
 | Vol de la base par copie de fichier | Secrets chiffrés en AES-256-GCM, clé maître scellée par le magasin du système |
 | Exfiltration via le renderer | `contextIsolation` activé, `nodeIntegration` désactivé, passerelle IPC restreinte |
 | Envoi non désiré d'un message WhatsApp | Le CLI et le MCP ouvrent la conversation sur une instance authentifiée ; l'envoi reste une action humaine |
+| Accès d'un programme extérieur (IDE, agent en ligne de commande) | « MCP externe » et « Agents CLI locaux » s'activent dans le Marketplace, avec une confirmation ; éteintes, elles n'ouvrent rien, et aucun outil MCP ni aucune commande CLI ne peut les rallumer |
 
 Les limites connues sont documentées dans la section Sécurité du
 [README](whatsapp-ai-saas/README.md#-sécurité--audit-de-protection).
