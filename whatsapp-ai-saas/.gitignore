@@ -90,3 +90,7 @@ backend/goafrica-tg-annuaire.html
 
 # Rapports de couverture Vitest (lot C5)
 coverage/
+
+# Résultats de Playwright (outputDir de playwright.e2e.config.js) : traces et
+# captures d'écran d'un échec, qui montrent l'interface du profil de test.
+e2e/.results/

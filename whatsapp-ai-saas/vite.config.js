@@ -90,6 +90,10 @@ export default defineConfig(({ command, mode }) => {
       }
     },
     build: {
+      // dist/.vite/manifest.json : lu par scripts/budget-poids.mjs (règle 5.6,
+      // docs/MARKETPLACE_ETUDE_DEPOTS.md) ; non embarqué dans l'application
+      // (« !dist/.vite », build.files de package.json).
+      manifest: true,
       chunkSizeWarningLimit: 3000,
       rollupOptions: {
         output: {

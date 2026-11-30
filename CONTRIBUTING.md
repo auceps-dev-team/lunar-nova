@@ -233,6 +233,15 @@ se fait côté serveur ; l'interface n'est qu'un confort.
 - Ses `risques` (`automatisation-whatsapp`, `acces-externe`,
   `execution-locale`) déclenchent une confirmation à l'activation, avec une
   phrase par risque.
+- Chacune de ses pages reste sous **150 Ko compressés à son ouverture**, sans
+  compter ce que l'application a déjà chargé au démarrage (règle 5.6 de
+  l'étude). Après `vite build`, `node scripts/budget-poids.mjs` mesure chaque
+  page du catalogue et échoue au-delà ; la CI le lance. Un bloc lourd se
+  charge par `import()` au moment où il s'affiche.
+- `e2e/marketplace.spec.js` éteint et rallume une fonctionnalité par la page
+  Marketplace, sur l'application construite, et vérifie l'interface, l'API,
+  le CLI et le serveur MCP (voir `e2e/README.md`). Étendez-la si la vôtre
+  ouvre un accès externe ou lance une tâche de fond.
 
 ### Accès externes
 

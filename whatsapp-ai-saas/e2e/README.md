@@ -42,6 +42,27 @@ Les sélecteurs sont volontairement indépendants de la locale (fr/en/es/ar) —
 toute extension des tests devrait préserver cette propriété, ou forcer
 explicitement la langue du profil de test.
 
+## Sonde du Marketplace (`marketplace.spec.js`)
+
+Elle vérifie sur l'application construite ce que demande le §6 du ticket #30 :
+
+- **Installation neuve.**
+  - Chaque fonctionnalité prend sa valeur par défaut, lue dans `features/catalogue.json`.
+  - « Prospection » éteinte par la page Marketplace n'est plus atteignable : plus d'entrée au menu, la route renvoie au Marketplace, et le code de la page n'est jamais chargé. Son API répond 403 `FEATURE_DISABLED`, `wacopilote prospect` sort avec le code 1, et `prospect_leads` quitte `tools/list`.
+  - Rallumée, tout revient, y compris une exécution de pipeline créée avant.
+- **Accès externes.**
+  - « Agents CLI locaux » éteinte ne lance aucun programme.
+  - Allumée après confirmation, elle ne lance que la liste fermée.
+  - « MCP externe » éteinte, `wacopilote mcp` ne démarre pas.
+- **Mise à jour d'une base 1.52.5** : rien n'est éteint, et ses données sont gardées. La base vient de `fixtures/base-1.52.5.sql`, produite par le code de la 1.52.5 ; son en-tête dit comment la refaire.
+
+Ce qui l'isole :
+
+- **Données.** L'application a un dossier de données jetable (`--user-data-dir`). Le CLI et le serveur MCP sont lancés sur le même dossier (`USER_DATA_PATH`), et la sonde vérifie qu'il est dans le dossier temporaire avant chaque lancement.
+- **Programmes du poste.** De faux programmes sont placés en tête du `PATH` de l'application : les agents de la liste fermée, et `python`, `git`, `gh`, `gcloud`. Chacun note son nom dans un journal, si bien que la sonde voit ce que l'application lance vraiment. Aucun vrai agent CLI n'est lancé.
+- **Ports.** Elle refuse de démarrer si les ports de l'application (3000 pour l'API, 8315 pour le CDP) répondent déjà : l'application installée tournerait alors à côté, avec ses vraies données.
+- **Langue.** L'assistant d'accueil est passé en choisissant le français : les textes vérifiés sont ceux de `fr.json`.
+
 ## Branchement CI (prêt, v1.48.1 — publication manuelle requise)
 
 Le job **`e2e-smoke`** (ubuntu-latest, `xvfb-run -a npm run test:e2e`,

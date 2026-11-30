@@ -42,3 +42,8 @@ jobs:
 
       - name: 🏗️ Vite build
         run: npx vite build
+
+      # Règle 5.6 de docs/MARKETPLACE_ETUDE_DEPOTS.md : chaque page de
+      # fonctionnalité reste sous 150 Ko compressés à son ouverture.
+      - name: 📏 Budget de poids des pages
+        run: node scripts/budget-poids.mjs

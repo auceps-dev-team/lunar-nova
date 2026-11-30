@@ -94,6 +94,7 @@
       "!**/*.test.js",
       "!**/.env",
       "!**/.env.*",
+      "!dist/.vite/**/*",
       "package.json"
     ],
     "asarUnpack": [
