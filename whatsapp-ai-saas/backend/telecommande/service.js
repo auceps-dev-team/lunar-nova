@@ -226,6 +226,9 @@ function traiter(instanceId, texte, maintenant = new Date(), meta = null) {
 async function traiterSeul(instanceId, texte, maintenant, meta) {
     const brut = String(texte || '').trim().slice(0, LONGUEUR_MAX);
     await db.initDB();
+    // Fonctionnalité éteinte dans le Marketplace : rien n'est exécuté, même un
+    // message déjà en route par la liaison de la page (qui ne passe pas par HTTP).
+    if (!(await features.estActive('telecommande'))) return { ignoree: 'fonctionnalité éteinte' };
     // Une réponse envoyée par WaCopilote (retour sur le téléphone), relue dans
     // la conversation avec soi-même, n'est jamais une commande. Mesuré le
     // 29/11/2026 : sans cette garde, la réponse a été exécutée comme deux commandes.
@@ -378,24 +381,39 @@ async function demarrer(instanceId) {
     return { deja: false };
 }
 
-async function arreter(instanceId) {
+/* eslint-disable no-undef */
+function arreterReleveDansLaPage() {
+    if (window.__tlc_poller) {
+        clearInterval(window.__tlc_poller);
+        window.__tlc_poller = null;
+    }
+}
+/* eslint-enable no-undef */
+
+async function couperReleve(instanceId) {
     for (const page of actives.get(instanceId) || []) {
         try {
-            /* eslint-disable no-undef */
-            await page.evaluate(() => {
-                if (window.__tlc_poller) {
-                    clearInterval(window.__tlc_poller);
-                    window.__tlc_poller = null;
-                }
-            });
-            /* eslint-enable no-undef */
+            await page.evaluate(arreterReleveDansLaPage);
         } catch { /* page fermée ou en navigation */ }
     }
     actives.delete(instanceId);
     rattrapages.delete(instanceId);
+}
+
+async function arreter(instanceId) {
+    await couperReleve(instanceId);
     // Arrêt demandé : pas de reprise au prochain démarrage.
     await ecrireReprise((await lireReprise()).filter((id) => id !== instanceId));
 }
+
+// Marketplace (#42, §4.5 du ticket #30) : éteindre `telecommande` arrête les
+// relevés en cours. Mesuré le 30/11/2026 sur l'application construite :
+// l'interface et les routes suivaient, mais le relevé injecté dans la page
+// aurait continué d'appeler traiter par sa liaison privée. La liste de
+// reprise est gardée : rallumée, l'écoute reprend toute seule.
+features.quandDesactivee('telecommande', async () => {
+    for (const instanceId of [...actives.keys()]) await couperReleve(instanceId);
+});
 
 const instancesActives = () => [...actives.keys()];
 
