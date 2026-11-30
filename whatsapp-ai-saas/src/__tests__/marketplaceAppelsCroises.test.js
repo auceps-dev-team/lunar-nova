@@ -35,6 +35,11 @@ const PROPRIETAIRE = {
     'state/featuresSlice.js': 'noyau',
     'state/invoicesSlice.js': 'devis-factures',
     'utils/whatsappContextScript.js': 'noyau',
+    // Télécommande (arsenal 01) : veille et réglages, montés dans App.jsx et la barre du haut.
+    'hooks/useTelecommandeVeille.js': 'telecommande',
+    'hooks/useTelecommandeReglages.js': 'telecommande',
+    // Rappels déposés par le backend, importés dans la page Tâches.
+    'utils/rappelsVersTaches.js': 'taches',
 };
 
 const echapper = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

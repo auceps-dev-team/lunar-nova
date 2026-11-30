@@ -2,10 +2,12 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import useAppStore from '../store';
 import { API_BASE_URL } from '../config';
+import useFonctionnalite from './useFonctionnalite';
+import { estActive } from '../utils/fonctionnalites';
 import { messageCommande, nouvellesCommandes, notifierSysteme } from '../utils/telecommande';
 
 // Écoute active : 3 s, pour qu'une commande tapée sur le téléphone soit
-// confirmée presque aussitôt. Sinon 10 s ; fonctionnalité éteinte : 30 s.
+// confirmée presque aussitôt. Sinon 10 s ; refus du backend : 30 s.
 const RYTHME_ACTIF_MS = 3000;
 const RYTHME_REPOS_MS = 10000;
 const RYTHME_ETEINT_MS = 30000;
@@ -14,14 +16,23 @@ const RYTHME_ETEINT_MS = 30000;
  * Veille de la télécommande, montée une fois dans AppContent : tient à jour
  * l'état lu par la barre du haut, et notifie chaque commande reçue, sur
  * n'importe quelle page. Un devis créé recharge la liste des devis.
+ *
+ * Rien n'est demandé au backend tant que `telecommande` n'est pas sue
+ * active dans le Marketplace (règle de la PR 4, #45) ; éteinte, le bouton
+ * de la barre du haut disparaît.
  */
 export default function useTelecommandeVeille() {
     const { t, i18n } = useTranslation();
+    const actif = useFonctionnalite('telecommande');
     const setTelecommande = useAppStore((s) => s.setTelecommande);
     const showAppNotification = useAppStore((s) => s.showAppNotification);
     const fetchInvoices = useAppStore((s) => s.fetchInvoices);
 
     useEffect(() => {
+        if (actif !== true) {
+            if (actif === false) setTelecommande({ disponible: false, actives: [] });
+            return undefined;
+        }
         let vivant = true;
         let minuteur = null;
         let dernierId = null;
@@ -72,7 +83,8 @@ export default function useTelecommandeVeille() {
                         showAppNotification(`📱 ${c.texte.split(/\s+/)[0]} — ${msg}`, c.statut === 'ok' ? 'success' : 'error',
                             { source: 'telecommande', lien });
                         notifierSysteme(t('tlcNotifTitre'), `${c.texte}\n${msg}`);
-                        if (devis) fetchInvoices();
+                        // Liste des devis relue seulement si `devis-factures` est active.
+                        if (devis && estActive(useAppStore.getState().fonctionnalites, 'devis-factures') === true) fetchInvoices();
                     }
                     delai = (e.actives || []).length ? RYTHME_ACTIF_MS : RYTHME_REPOS_MS;
                 }
@@ -83,5 +95,5 @@ export default function useTelecommandeVeille() {
         };
         tour();
         return () => { vivant = false; if (minuteur) clearTimeout(minuteur); };
-    }, [t, i18n.language, setTelecommande, showAppNotification, fetchInvoices]);
+    }, [actif, t, i18n.language, setTelecommande, showAppNotification, fetchInvoices]);
 }

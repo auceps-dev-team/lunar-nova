@@ -1038,5 +1038,7 @@
   "tlcAstuceUnite": "The amount is the item total. Unit price: 15 pagnes x 2000",
   "tlcAstucePlusieurs": "Several commands in one message: one per line",
   "tlcAstuceClients": "One quote per client: after the first, one client per line",
-  "tlcAstuceQuand": "When (in French): aujourd'hui, demain, jeudi, 28/11, with or without a time (15h, 15h30)"
+  "tlcAstuceQuand": "When (in French): aujourd'hui, demain, jeudi, 28/11, with or without a time (15h, 15h30)",
+  "featureTelecommande": "Pocket remote control",
+  "featureTelecommandeDesc": "Control WaCopilote from your phone: quotes, clients, tasks and appointments sent in your chat with yourself."
 }

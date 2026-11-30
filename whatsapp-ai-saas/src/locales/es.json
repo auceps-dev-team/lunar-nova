@@ -1038,5 +1038,7 @@
   "tlcAstuceUnite": "El importe es el total del artículo. Precio unitario: 15 pagnes x 2000",
   "tlcAstucePlusieurs": "Varios comandos en un mensaje: uno por línea",
   "tlcAstuceClients": "Un presupuesto por cliente: después del primero, un cliente por línea",
-  "tlcAstuceQuand": "Cuándo (en francés): aujourd'hui, demain, jeudi, 28/11, con o sin hora (15h, 15h30)"
+  "tlcAstuceQuand": "Cuándo (en francés): aujourd'hui, demain, jeudi, 28/11, con o sin hora (15h, 15h30)",
+  "featureTelecommande": "Control remoto de bolsillo",
+  "featureTelecommandeDesc": "Controla WaCopilote desde tu teléfono: presupuestos, clientes, tareas y citas enviados en tu chat contigo mismo."
 }

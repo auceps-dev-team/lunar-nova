@@ -1038,5 +1038,7 @@
   "tlcAstuceUnite": "المبلغ هو إجمالي الصنف. سعر الوحدة: 15 pagnes x 2000",
   "tlcAstucePlusieurs": "عدة أوامر في رسالة واحدة: أمر في كل سطر",
   "tlcAstuceClients": "عرض لكل عميل: بعد الأول، عميل في كل سطر",
-  "tlcAstuceQuand": "متى (بالفرنسية): aujourd'hui، demain، jeudi، 28/11، مع الساعة أو بدونها (15h، 15h30)"
+  "tlcAstuceQuand": "متى (بالفرنسية): aujourd'hui، demain، jeudi، 28/11، مع الساعة أو بدونها (15h، 15h30)",
+  "featureTelecommande": "جهاز التحكم عن بُعد في الجيب",
+  "featureTelecommandeDesc": "تحكّم في WaCopilote من هاتفك: عروض الأسعار والعملاء والمهام والمواعيد المرسلة في محادثتك مع نفسك."
 }

@@ -1038,5 +1038,7 @@
   "tlcAstuceUnite": "Le montant est le total de l'article. Prix à l'unité : 15 pagnes à 2000",
   "tlcAstucePlusieurs": "Plusieurs commandes dans un message : une par ligne",
   "tlcAstuceClients": "Un devis par client : après le premier, un client par ligne",
-  "tlcAstuceQuand": "Quand : aujourd'hui, demain, jeudi, 28/11, avec ou sans heure (15h, 15h30)"
+  "tlcAstuceQuand": "Quand : aujourd'hui, demain, jeudi, 28/11, avec ou sans heure (15h, 15h30)",
+  "featureTelecommande": "Télécommande de poche",
+  "featureTelecommandeDesc": "Pilotez WaCopilote depuis votre téléphone : devis, clients, tâches et rendez-vous envoyés dans votre conversation avec vous-même."
 }
