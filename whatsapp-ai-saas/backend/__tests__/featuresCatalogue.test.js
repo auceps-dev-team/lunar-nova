@@ -209,7 +209,7 @@ describe('catalogue — inventaire confronté au code', () => {
     it('chaque routeur chargé à la demande ne sert que la fonctionnalité qu\'il annonce', () => {
         const montages = montagesParesseux();
         expect(montages.map((m) => m.feature).sort())
-            .toEqual(['commandes', 'devis-factures', 'pipeline', 'prospection', 'redaction']);
+            .toEqual(['commandes', 'devis-factures', 'pipeline', 'prospection', 'redaction', 'taches', 'telecommande']);
         const fonctionnaliteDe = new Map(catalogue.fonctionnalites.flatMap((f) => f.surfaces.api.map((a) => [a, f.id])));
         const ecarts = montages.flatMap(({ prefixe, feature, rel }) => routesDeRouteur(rel, prefixe)
             .filter((route) => fonctionnaliteDe.get(route) !== feature)
