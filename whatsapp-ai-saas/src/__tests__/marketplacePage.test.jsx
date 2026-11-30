@@ -62,7 +62,10 @@ describe('Marketplace — affichage', () => {
         expect(carte('commandes')).toHaveTextContent('Automatise WhatsApp Web');
         expect(carte('mcp-externe')).toHaveTextContent('Accès externe');
         expect(carte('agents-cli-locaux')).toHaveTextContent('Exécute des programmes');
-        expect(carte('crm')).not.toHaveTextContent('Automatise WhatsApp Web');
+        // Décision du 30/11/2026, à titre préventif : la vérification des numéros
+        // du CRM interroge WhatsApp pour chaque contact.
+        expect(carte('crm')).toHaveTextContent('Automatise WhatsApp Web');
+        expect(carte('prospection')).not.toHaveTextContent('Automatise WhatsApp Web');
     });
 
     it('arrivée par la garde des routes : message, carte signalée, puis lien vers la page une fois rallumée', async () => {
@@ -179,9 +182,9 @@ describe('Marketplace — confirmation des fonctionnalités à risque', () => {
 
     it('chaque risque du catalogue passe par la confirmation ; éteindre n\'en demande pas', async () => {
         const risquees = CATALOGUE.filter((f) => f.risques.length).map((f) => f.id);
-        // telecommande : à titre préventif (décision du 30/11/2026, logiciel en bêta).
-        expect(risquees.sort()).toEqual(['agents-cli-locaux', 'commandes', 'mcp-externe', 'telecommande']);
-        const journal = ouvrir(etatAvec(['commandes', 'notes-vocales', 'telecommande']));
+        // telecommande et crm : à titre préventif (décisions du 30/11/2026, logiciel en bêta).
+        expect(risquees.sort()).toEqual(['agents-cli-locaux', 'commandes', 'crm', 'mcp-externe', 'telecommande']);
+        const journal = ouvrir(etatAvec(['commandes', 'notes-vocales', 'telecommande', 'crm', 'pipeline']));
         await waitFor(() => expect(carte('commandes')).not.toBeNull());
 
         fireEvent.click(interrupteur('commandes'));
@@ -196,12 +199,20 @@ describe('Marketplace — confirmation des fonctionnalités à risque', () => {
         fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Activer' }));
         await waitFor(() => expect(interrupteur('telecommande')).toHaveAttribute('aria-checked', 'true'));
 
+        // Le CRM : sa phrase parle de la vérification des numéros.
+        fireEvent.click(interrupteur('crm'));
+        expect(screen.getByRole('alertdialog')).toHaveTextContent(fr.marketplaceRisqueAutomatisationPhraseCrm);
+        expect(screen.getByRole('alertdialog')).not.toHaveTextContent(fr.marketplaceRisqueAutomatisationPhrase);
+        fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Activer' }));
+        await waitFor(() => expect(interrupteur('crm')).toHaveAttribute('aria-checked', 'true'));
+
         fireEvent.click(interrupteur('mcp-externe'));
         expect(screen.queryByRole('alertdialog')).toBeNull();
         await waitFor(() => expect(interrupteur('mcp-externe')).toHaveAttribute('aria-checked', 'false'));
         expect(puts(journal).map((r) => [r.chemin, r.corps.enabled])).toEqual([
             ['/api/features/commandes', true],
             ['/api/features/telecommande', true],
+            ['/api/features/crm', true],
             ['/api/features/mcp-externe', false],
         ]);
     });

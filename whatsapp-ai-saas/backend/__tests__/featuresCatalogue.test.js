@@ -159,17 +159,19 @@ describe('catalogue — intégrité', () => {
 
     // Les risques déclenchent la confirmation à l'activation (PR 4) : écrits en
     // dur, pour qu'un risque retiré ou ajouté par erreur fasse échouer la CI
-    // (ticket #30 §4). `crm` n'en porte aucun : le mainteneur juge la
-    // vérification des numéros (POST /api/wa/verify-contact) sans danger
-    // (décision du 28/11, relecture de #39). `telecommande` le porte à titre
-    // préventif (décision du 30/11 : logiciel en bêta, un bannissement serait
-    // très préjudiciable) : elle lit la conversation avec soi-même et peut y
-    // écrire (retour sur le téléphone).
+    // (ticket #30 §4). Décision du mainteneur du 30/11 : l'avertissement est
+    // PRÉVENTIF (logiciel en bêta, un bannissement serait très préjudiciable).
+    // - `crm` le porte : la vérification des numéros (POST /api/wa/verify-contact)
+    //   interroge WhatsApp pour chaque contact. Elle reste dans `crm`, sans
+    //   fonctionnalité séparée (décision du 28/11, relecture de #39) ;
+    // - `telecommande` le porte : elle lit la conversation avec soi-même et peut
+    //   y écrire (retour sur le téléphone).
     it('chaque risque est porté par la fonctionnalité prévue', () => {
         const risques = Object.fromEntries(catalogue.fonctionnalites
             .filter((f) => f.risques.length)
             .map((f) => [f.id, f.risques]));
         expect(risques).toEqual({
+            crm: ['automatisation-whatsapp'],
             commandes: ['automatisation-whatsapp'],
             telecommande: ['automatisation-whatsapp'],
             'mcp-externe': ['acces-externe'],
