@@ -14,6 +14,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import CustomSelect from '../components/CustomSelect';
 import { API_BASE_URL } from '../config';
+import useFonctionnalite from '../hooks/useFonctionnalite';
 import { calc, fmt, monthlyRevenue, freshInvoice, invoiceFromOrderDraft, invoiceForEditing } from '../components/invoice/helpers';
 import LogoPicker from '../components/invoice/LogoPicker';
 import SortableLine from '../components/invoice/SortableLine';
@@ -75,13 +76,16 @@ export default function InvoiceBuilder({ activeId }) {
     const [contactFilterSegment, setContactFilterSegment] = useState('all');
     const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
 
-    // Fetch contacts for search
+    // Fetch contacts for search : fonctionnalité `crm`, dont les devis ne
+    // dépendent pas. Sans elle, la recherche d'un contact disparaît.
+    const crmActif = useFonctionnalite('crm');
     useEffect(() => {
+        if (crmActif !== true) return;
         fetch(API_BASE_URL + '/api/wa/contacts')
             .then(r => r.json())
             .then(d => { if (d.status === 'success') setAllContacts(d.data || []); })
             .catch(() => { });
-    }, []);
+    }, [crmActif]);
 
     const contactSegments = useMemo(() => {
         return [...new Set(allContacts.map(c => c.segment_name).filter(Boolean))];
@@ -307,12 +311,12 @@ if (view === 'dashboard') {
                         options={CURRENCIES.map(c => ({ value: c, label: c }))}
                     />
                     {/* Contact search button */}
-                    <button onClick={() => setShowContactSearch(true)}
+                    {crmActif !== false && <button onClick={() => setShowContactSearch(true)}
                         className="h-8 px-3 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-all flex items-center gap-1.5"
                         title={t('searchContact')}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
                         {t('contact')}
-                    </button>
+                    </button>}
                     {/* WhatsApp send button */}
                     <button onClick={handleSendWhatsApp} disabled={sendingWhatsApp || !draft.clientPhone}
                         className="h-8 px-3 rounded-lg text-xs font-semibold text-white flex items-center gap-1.5 transition-all disabled:opacity-40 active:scale-[.97]"

@@ -1,12 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Terminal, Cpu, Copy, Check, Play, RefreshCw, ShieldCheck, ExternalLink, Code } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { API_BASE_URL } from '../config';
 import useAppStore from '../store';
+import useFonctionnalite from '../hooks/useFonctionnalite';
+import AvisFonctionnaliteEteinte from './AvisFonctionnaliteEteinte';
 
 const CliAgentBridgeSettings = () => {
     const { t } = useTranslation();
     const showAppNotification = useAppStore(state => state.showAppNotification);
+    // Deux fonctionnalités du Marketplace (ticket #30) : `agents-cli-locaux`
+    // (/api/cli/status, console de test) et `mcp-externe` (/api/cli/mcp-config,
+    // mode MCP de la console). Une route n'est appelée que si la sienne est active.
+    const cliActif = useFonctionnalite('agents-cli-locaux');
+    const mcpActif = useFonctionnalite('mcp-externe');
 
     const [statusData, setStatusData] = useState(null);
     const [mcpConfigData, setMcpConfigData] = useState(null);
@@ -29,18 +36,18 @@ const CliAgentBridgeSettings = () => {
     const [isRunningTest, setIsRunningTest] = useState(false);
     const [testOutput, setTestOutput] = useState(null);
 
-    const loadCliStatus = async () => {
+    const loadCliStatus = useCallback(async () => {
         try {
             const [statusRes, mcpRes, channelsRes] = await Promise.all([
-                fetch(API_BASE_URL + '/api/cli/status'),
-                fetch(API_BASE_URL + '/api/cli/mcp-config'),
+                cliActif === true ? fetch(API_BASE_URL + '/api/cli/status') : null,
+                mcpActif === true ? fetch(API_BASE_URL + '/api/cli/mcp-config') : null,
                 fetch(API_BASE_URL + '/api/settings/channels-status')
             ]);
-            if (statusRes.ok) {
+            if (statusRes?.ok) {
                 const sData = await statusRes.json();
                 setStatusData(sData);
             }
-            if (mcpRes.ok) {
+            if (mcpRes?.ok) {
                 const mData = await mcpRes.json();
                 setMcpConfigData(mData);
             }
@@ -56,7 +63,7 @@ const CliAgentBridgeSettings = () => {
             setIsLoading(false);
             setIsRefreshing(false);
         }
-    };
+    }, [cliActif, mcpActif]);
 
     // Stratégie d'exécution IA : ce panneau n'en est plus un point de
     // modification (C5, v1.48.3) — le contrôle vit uniquement dans la section
@@ -65,10 +72,11 @@ const CliAgentBridgeSettings = () => {
     // local indépendant, qui pouvait afficher une valeur périmée — voire
     // contredire le sélecteur principal à l'écran. Seule la lecture reste.
 
+    // Relancé quand l'état des fonctionnalités est connu ou change.
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- chargement asynchrone : l'état n'est modifié qu'après un await (faux positif, voir eslint.config.js)
         loadCliStatus();
-    }, []);
+    }, [loadCliStatus]);
 
     const handleRefresh = () => {
         setIsRefreshing(true);
@@ -207,6 +215,7 @@ const CliAgentBridgeSettings = () => {
                     </div>
 
                     {/* Bloc Configuration MCP */}
+                    {mcpActif === false ? <AvisFonctionnaliteEteinte id="mcp-externe" /> : (
                     <div className="bg-gray-900 text-gray-100 rounded-xl p-4 border border-gray-800 shadow-inner">
                         <div className="flex items-center justify-between mb-2">
                             <div className="flex items-center gap-2">
@@ -227,6 +236,7 @@ const CliAgentBridgeSettings = () => {
                             {mcpConfigData?.formattedString || '{\n  "mcpServers": {\n    "wacopilote": {\n      "command": "node",\n      "args": [".../bin/wacopilote.cjs", "mcp"]\n    }\n  }\n}'}
                         </pre>
                     </div>
+                    )}
                 </div>
 
                 {/* ── Section 2 : Outbound (Délégation aux CLI de la machine) ── */}
@@ -241,6 +251,8 @@ const CliAgentBridgeSettings = () => {
                     <p className="text-xs text-gray-600 dark:text-gray-400 mb-4 leading-relaxed">
                         {t('outboundCliExplanation') || 'WaCopilote inspecte votre environnement local pour déléguer des tâches complexes aux agents autonomes ou utilitaires installés.'}
                     </p>
+
+                    {cliActif === false ? <AvisFonctionnaliteEteinte id="agents-cli-locaux" /> : (<>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                         {(statusData?.installedClis || [
@@ -293,6 +305,7 @@ const CliAgentBridgeSettings = () => {
                             </span>
                         </div>
                     </div>
+                    </>)}
                 </div>
 
                 {/* ── Section 3 : Console de Test Rapide du Bridge ── */}
@@ -308,6 +321,7 @@ const CliAgentBridgeSettings = () => {
                         Exécutez un test réel via le sous-processus CLI ou le serveur MCP, sans transiter par les routes d'API cloud génériques.
                     </p>
 
+                    {cliActif === false ? <AvisFonctionnaliteEteinte id="agents-cli-locaux" /> : (
                     <div className="bg-gray-50 dark:bg-gray-750 p-4 rounded-xl border border-gray-100 dark:border-gray-700 space-y-4">
                         {/* Sélecteur de Mode */}
                         <div className="flex flex-wrap items-center gap-2">
@@ -319,8 +333,11 @@ const CliAgentBridgeSettings = () => {
                                 <button
                                     key={m.id}
                                     type="button"
+                                    // Mode MCP : refusé en 403 sans `mcp-externe` (backend, #42).
+                                    disabled={m.id === 'mcp' && mcpActif === false}
+                                    title={m.id === 'mcp' && mcpActif === false ? t('marketplaceAvisEteinte', { nom: t('featureMcpExterne') }) : undefined}
                                     onClick={() => { setTestMode(m.id); setTestOutput(null); }}
-                                    className={`px-3 py-1 text-xs font-medium rounded-lg border transition-all ${
+                                    className={`px-3 py-1 text-xs font-medium rounded-lg border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                                         testMode === m.id
                                             ? 'bg-primary text-white border-primary shadow-sm'
                                             : 'bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-650'
@@ -419,6 +436,7 @@ const CliAgentBridgeSettings = () => {
                             </div>
                         )}
                     </div>
+                    )}
                 </div>
             </div>
         </div>

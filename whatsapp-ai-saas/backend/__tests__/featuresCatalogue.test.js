@@ -27,6 +27,17 @@ const RISQUES = ['automatisation-whatsapp', 'acces-externe', 'execution-locale']
 
 const toutes = (texte, motif) => [...texte.matchAll(motif)].map((m) => m.slice(1));
 
+const routesDeRouteur = (rel, prefixe) => toutes(lire(rel), /router\.(get|post|put|patch|delete)\(\s*'([^']+)'/g)
+    .map(([methode, chemin]) => `${methode.toUpperCase()} ${chemin === '/' ? prefixe : prefixe + chemin}`);
+
+// Routeurs chargés à la demande (PR 2) :
+// app.use('/prefixe', [intergiciels,] routeurParesseux('fonctionnalite', () => require('./fichier')[.creerRouteur()]))
+function montagesParesseux() {
+    return toutes(lire('backend/server.js'),
+        /app\.use\('([^']+)',\s*(?:\w+\s*,\s*)*routeurParesseux\('([\w-]+)',\s*\(\)\s*=>\s*require\('\.\/([\w/-]+)'\)(?:\.\w+\(\))?\)\)/g)
+        .map(([prefixe, feature, fichier]) => ({ prefixe, feature, rel: `backend/${fichier}.js` }));
+}
+
 function routesApi() {
     const server = lire('backend/server.js');
     // Routeurs : const x = require('./routes/f') ou const { x } = require(...)
@@ -35,21 +46,14 @@ function routesApi() {
         ...toutes(server, /const\s*\{\s*(\w+)\s*\}\s*=\s*require\('\.\/routes\/([\w-]+)'\)/g),
     ]);
     const routes = [];
-    const routesDe = (rel, prefixe) => {
-        const texte = lire(rel);
-        for (const [methode, chemin] of toutes(texte, /router\.(get|post|put|patch|delete)\(\s*'([^']+)'/g)) {
-            routes.push(`${methode.toUpperCase()} ${chemin === '/' ? prefixe : prefixe + chemin}`);
-        }
-    };
     // Montages : app.use('/prefixe', [intergiciels,] routeur) ou routeur()
     for (const [prefixe, ident] of toutes(server, /app\.use\('([^']+)',\s*(?:\w+\s*,\s*)*(\w+)(?:\(\))?\s*\)/g)) {
-        if (fichierDe.has(ident)) routesDe(`backend/routes/${fichierDe.get(ident)}.js`, prefixe);
+        if (fichierDe.has(ident)) routes.push(...routesDeRouteur(`backend/routes/${fichierDe.get(ident)}.js`, prefixe));
     }
+    for (const { prefixe, rel } of montagesParesseux()) routes.push(...routesDeRouteur(rel, prefixe));
     // Routes déclarées directement sur l'application
-    for (const rel of ['backend/server.js', 'backend/orderListener.js']) {
-        for (const [methode, chemin] of toutes(lire(rel), /app\.(get|post|put|patch|delete)\(\s*'([^']+)'/g)) {
-            routes.push(`${methode.toUpperCase()} ${chemin}`);
-        }
+    for (const [methode, chemin] of toutes(server, /app\.(get|post|put|patch|delete)\(\s*'([^']+)'/g)) {
+        routes.push(`${methode.toUpperCase()} ${chemin}`);
     }
     return routes;
 }
@@ -60,7 +64,15 @@ function outilsMcp() {
         .flatMap((f) => toutes(fs.readFileSync(path.join(dossier, f), 'utf8'), /\bname:\s*'([a-z_]+)'/g).map(([n]) => n));
 }
 
-const commandesCli = () => toutes(lire('bin/wacopilote.cjs'), /command === '([^']+)'/g).map(([c]) => c);
+// Commandes du CLI : table COMMANDES (`'nom': () => require('./commands/…')`,
+// PR 3) et comparaisons directes (`command === 'help'`, `'mcp'`…).
+const commandesCli = () => {
+    const texte = lire('bin/wacopilote.cjs');
+    return [
+        ...toutes(texte, /^\s*'([^']+)':\s*\(\)\s*=>\s*require\('\.\/commands\//gm),
+        ...toutes(texte, /command === '([^']+)'/g),
+    ].map(([c]) => c);
+};
 
 const routesInterface = () => toutes(lire('src/App.jsx'), /path="([^"]+)"/g).map(([p]) => p).filter((p) => p !== '*');
 
@@ -146,15 +158,15 @@ describe('catalogue — intégrité', () => {
     });
 
     // Les risques déclenchent la confirmation à l'activation (PR 4) : écrits en
-    // dur, pour qu'un risque retiré par erreur fasse échouer la CI. Ticket #30
-    // §4, et relecture de #39 pour verification-numeros, qui fait naviguer
-    // WhatsApp Web de numéro en numéro sans action humaine.
+    // dur, pour qu'un risque retiré ou ajouté par erreur fasse échouer la CI
+    // (ticket #30 §4). `crm` n'en porte aucun : le mainteneur juge la
+    // vérification des numéros (POST /api/wa/verify-contact) sans danger
+    // (décision du 28/11, relecture de #39).
     it('chaque risque est porté par la fonctionnalité prévue', () => {
         const risques = Object.fromEntries(catalogue.fonctionnalites
             .filter((f) => f.risques.length)
             .map((f) => [f.id, f.risques]));
         expect(risques).toEqual({
-            'verification-numeros': ['automatisation-whatsapp'],
             commandes: ['automatisation-whatsapp'],
             'mcp-externe': ['acces-externe'],
             'agents-cli-locaux': ['execution-locale'],
@@ -190,6 +202,20 @@ describe('catalogue — inventaire confronté au code', () => {
             expect(orphelins).toEqual([]);
         });
     }
+
+    // Règle 5.2 de l'étude (PR 2) : un routeur chargé à la demande ne doit
+    // servir que la fonctionnalité qu'il annonce. Sinon, une autre
+    // fonctionnalité active le chargerait, et la règle ne tiendrait plus.
+    it('chaque routeur chargé à la demande ne sert que la fonctionnalité qu\'il annonce', () => {
+        const montages = montagesParesseux();
+        expect(montages.map((m) => m.feature).sort())
+            .toEqual(['commandes', 'devis-factures', 'pipeline', 'prospection', 'redaction', 'taches', 'telecommande']);
+        const fonctionnaliteDe = new Map(catalogue.fonctionnalites.flatMap((f) => f.surfaces.api.map((a) => [a, f.id])));
+        const ecarts = montages.flatMap(({ prefixe, feature, rel }) => routesDeRouteur(rel, prefixe)
+            .filter((route) => fonctionnaliteDe.get(route) !== feature)
+            .map((route) => `${rel} (${feature}) : ${route} → ${fonctionnaliteDe.get(route)}`));
+        expect(ecarts).toEqual([]);
+    });
 });
 
 // ── 3. Livraison ────────────────────────────────────────────────────────────

@@ -17,8 +17,10 @@ export default function useTelecommandeReglages(activeId) {
     const [occupe, setOccupe] = useState(false);
     const [erreur, setErreur] = useState(null);
 
-    const appeler = useCallback(async (chemin, methode, corps) => {
-        const res = await fetch(`${API_BASE_URL}/api/telecommande/${chemin}`, {
+    // Adresses écrites en entier : le test des appels croisés
+    // (marketplaceAppelsCroises) les lit dans le code et les rattache au catalogue.
+    const appeler = useCallback(async (url, methode, corps) => {
+        const res = await fetch(url, {
             method: methode,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(corps),
@@ -42,13 +44,13 @@ export default function useTelecommandeReglages(activeId) {
 
     const basculerEcoute = useCallback((on) => executer(async () => {
         if (!activeId) return;
-        await appeler(on ? 'demarrer' : 'arreter', 'POST', { instance_id: activeId });
+        await appeler(on ? `${API_BASE_URL}/api/telecommande/demarrer` : `${API_BASE_URL}/api/telecommande/arreter`, 'POST', { instance_id: activeId });
         const courantes = useAppStore.getState().telecommande.actives || [];
         setTelecommande({ actives: on ? [...new Set([...courantes, activeId])] : courantes.filter((id) => id !== activeId) });
     }), [activeId, appeler, executer, setTelecommande]);
 
     const basculerRetour = useCallback((on) => executer(async () => {
-        await appeler('retour', 'PUT', { actif: on });
+        await appeler(`${API_BASE_URL}/api/telecommande/retour`, 'PUT', { actif: on });
         setTelecommande({ retourTelephone: on });
     }), [appeler, executer, setTelecommande]);
 

@@ -8,11 +8,13 @@ import CliAgentBridgeSettings from '../components/CliAgentBridgeSettings';
 import CustomSelect from '../components/CustomSelect';
 import { API_BASE_URL } from '../config';
 import { DEFAULT_MENU_ITEMS } from '../constants/menuItems';
+import { filtrerMenu } from '../utils/fonctionnalites';
 
 const Settings = () => {
     const { t } = useTranslation();
     const settings = useAppStore(state => state.appSettings) || { theme: 'light', language: 'en', model: 'gemini-pro-latest', allowAiRead: true };
     const updateSettings = useAppStore(state => state.updateSettings);
+    const etatFonctionnalites = useAppStore(state => state.fonctionnalites);
     const hiddenMenuItems = settings.hiddenMenuItems || [];
 
     const toggleMenuItem = (id) => {
@@ -639,7 +641,9 @@ const Settings = () => {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {DEFAULT_MENU_ITEMS.map(item => {
+                    {/* Les onglets des fonctionnalités éteintes n'apparaissent
+                        plus dans le menu : les masquer n'aurait pas d'effet. */}
+                    {filtrerMenu(DEFAULT_MENU_ITEMS, etatFonctionnalites).map(item => {
                         const isHidden = hiddenMenuItems.includes(item.id);
                         return (
                             <label
@@ -672,6 +676,10 @@ const Settings = () => {
 
                 <p className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700 text-xs text-gray-500">
                     {t('visibleTabsNote')}
+                </p>
+                <p className="mt-2 text-xs text-gray-500">
+                    {t('visibleTabsMarketplace')}{' '}
+                    <Link to="/marketplace" className="font-semibold text-primary hover:underline">{t('marketplaceOuvrir')}</Link>
                 </p>
             </div>
 
