@@ -105,6 +105,23 @@ describe('cloche de la barre du haut', () => {
         fireEvent.click(screen.getByRole('button', { name: 'notifTitre' }));
         expect(screen.getByText('Relancer Awa')).toBeInTheDocument();
     });
+
+    // Relevé par #45 : `taches` éteinte, l'onglet des tâches dues renvoyait à
+    // une page devenue inaccessible (redirigée vers le Marketplace).
+    it('Tâches éteintes dans le Marketplace : ni onglet des tâches dues, ni tâches dans le badge', () => {
+        const avant = useAppStore.getState().fonctionnalites;
+        useAppStore.setState({ fonctionnalites: [{ id: 'taches', enabled: false }], notificationsHistorique: [] });
+        try {
+            afficher([{ id: 't1', title: 'Relancer Awa', date: '2026-11-28' }]);
+            expect(screen.queryByTestId('notif-badge')).toBeNull();
+            fireEvent.click(screen.getByRole('button', { name: 'notifTitre' }));
+            expect(screen.queryByText('Relancer Awa')).toBeNull();
+            expect(screen.getAllByRole('tab')).toHaveLength(1);
+            expect(screen.getByText('notifVide')).toBeInTheDocument();
+        } finally {
+            useAppStore.setState({ fonctionnalites: avant });
+        }
+    });
 });
 
 describe('ilYa', () => {

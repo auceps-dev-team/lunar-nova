@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import useAppStore from '../store';
+import useFonctionnalite from '../hooks/useFonctionnalite';
 import { ilYa } from '../utils/temps';
 
 const COULEUR = {
@@ -15,9 +16,15 @@ const COULEUR = {
  * l'application (notificationsHistorique, state/notificationsSlice.js) et les
  * tâches dues. Le badge compte les notifications non lues et les tâches dues ;
  * ouvrir le panneau marque les notifications comme lues.
+ *
+ * `taches` éteinte dans le Marketplace (relevé par #45) : ni onglet des tâches
+ * dues, ni tâches dans le badge, ni lien vers une page qui renverrait au
+ * Marketplace. Tant que l'état n'est pas connu, l'onglet reste (il ne charge rien).
  */
-const CentreNotifications = ({ dueTasks = [] }) => {
+const CentreNotifications = ({ dueTasks: tachesDues = [] }) => {
     const { t, i18n } = useTranslation();
+    const tachesActives = useFonctionnalite('taches') !== false;
+    const dueTasks = tachesActives ? tachesDues : [];
     const navigate = useNavigate();
     const historique = useAppStore((s) => s.notificationsHistorique) || [];
     const marquerNotificationsLues = useAppStore((s) => s.marquerNotificationsLues);
@@ -71,12 +78,14 @@ const CentreNotifications = ({ dueTasks = [] }) => {
                         <button type="button" role="tab" aria-selected={onglet === 'notifications'} className={ongletClasse('notifications')} onClick={() => setOnglet('notifications')}>
                             {t('notifOngletNotifications')} ({historique.length})
                         </button>
-                        <button type="button" role="tab" aria-selected={onglet === 'taches'} className={ongletClasse('taches')} onClick={() => setOnglet('taches')}>
-                            {t('pendingTasksDue')} ({dueTasks.length})
-                        </button>
+                        {tachesActives && (
+                            <button type="button" role="tab" aria-selected={onglet === 'taches'} className={ongletClasse('taches')} onClick={() => setOnglet('taches')}>
+                                {t('pendingTasksDue')} ({dueTasks.length})
+                            </button>
+                        )}
                     </div>
 
-                    {onglet === 'notifications' ? (
+                    {onglet === 'notifications' || !tachesActives ? (
                         <>
                             <ul className="max-h-80 overflow-y-auto custom-scrollbar">
                                 {historique.length === 0 ? (
