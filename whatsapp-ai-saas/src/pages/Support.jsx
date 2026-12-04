@@ -48,6 +48,15 @@ const Support = () => {
 
     const changelog = [
         {
+            version: 'v1.53.1',
+            date: '2026-12-04',
+            changes: [
+                'Correctif — « Agents CLI locaux » éteinte, WaCopilote ne lance plus aucun programme de votre ordinateur. Jusqu\'ici, chaque ouverture des Réglages en lançait une dizaine pour détecter leurs versions. Allumée, la détection se limite aux agents connus : Gemini CLI, Claude Code, Aider et Ollama',
+                'Correctif — Réglages : une stratégie IA qui passe par un accès éteint dans le Marketplace (agents CLI, MCP externe) est signalée comme sans effet, avec un lien vers le Marketplace, et le badge du canal indique « éteint »',
+                'Correctif — Panneau Bridge CLI : il n\'affiche plus de numéro de version figé ni de fausse liste pendant la détection, et ne propose que les commandes des fonctionnalités allumées'
+            ]
+        },
+        {
             version: 'v1.53.0',
             date: '2026-11-30',
             changes: [

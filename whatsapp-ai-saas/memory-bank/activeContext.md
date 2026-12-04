@@ -1,5 +1,9 @@
 # Active Context: WaCopilote
 
+- **v1.53.1** — Accès externes du Marketplace, sonde E2E et budget de poids (+0.0.1), 04/12/2026 :
+  - **PR #49 (Marketplace, PR 5)** : `agentFallbackRouter.js` ne détecte les agents CLI que si `agents-cli-locaux` est allumée, et le serveur MCP que si `mcp-externe` l'est (`FONCTIONNALITE_DU_CANAL`). `externalAgentRunner.detectInstalledClis` ne lance plus que la liste fermée `ALLOWED_COMMANDS` (gemini, gemini-cli, claude, aider, ollama), au lieu de dix programmes dont python, node, git, gh et gcloud. Réglages et `CliAgentBridgeSettings.jsx` signalent une stratégie sans effet et les canaux éteints ; la version figée et la fausse liste de détection sont retirées.
+  - **PR #55 (Marketplace, PR 6)** : sonde Playwright `e2e/marketplace.spec.js` (installation neuve, et mise à jour d'une base 1.52.5 : `e2e/fixtures/base-1.52.5.sql`). Lancement à la main, pas en CI. Le budget de poids (règle 5.6, 150 Ko gzip par page à l'ouverture) est contrôlé en CI par `scripts/budget-poids.mjs`, à partir du manifeste de Vite (`build.manifest`, exclu de l'installeur).
+  - Remplace la v1.53.0, restée en pré-version et jamais envoyée aux utilisateurs.
 - **v1.53.0** — Marketplace, télécommande de poche, historique des notifications (+0.1.0), 30/11/2026 :
   - **Marketplace (ticket #30, PR #39, #41, #42, #44, #45)** : catalogue `features/catalogue.json` (14 fonctionnalités), état en table `features` (v13) ; le backend refuse une route d'une fonctionnalité éteinte (403 `FEATURE_DISABLED`, `controleFonctionnalites.js`), charge ses routeurs à la demande et arrête ses tâches de fond (`quandDesactivee`) ; le serveur MCP et le CLI suivent l'état ; l'interface retire menu, routes et appels (page Marketplace, `GardeFonctionnalites`).
   - **Avertissement préventif (décision du 30/11)** : `automatisation-whatsapp` porté par `crm` (vérification des numéros, #47), `commandes` et `telecommande`, avec une phrase propre à chacune (`clePhraseRisque`).

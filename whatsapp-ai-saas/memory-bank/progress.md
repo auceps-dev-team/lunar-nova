@@ -1,6 +1,9 @@
 # Project Progress: WaCopilote
 
 ## Completed Milestones
+- [x] **Accès externes du Marketplace, sonde E2E & budget de poids (v1.53.1, 2026-12-04)** :
+  - Fusion de la PR #49 (agents CLI et MCP détectés seulement quand leur fonctionnalité est allumée ; détection limitée aux cinq noms autorisés) et de la PR #55 (sonde E2E du Marketplace, budget de poids des pages en CI).
+  - Restant : brancher la sonde E2E en CI, d'abord non bloquante ; restreindre sa vérification de mise à jour à `FONCTIONNALITES_V13` avant le premier outil de l'arsenal à `defaut: false` ; les logiciels 02 à 19 de l'arsenal.
 - [x] **Marketplace, télécommande de poche & historique des notifications (v1.53.0, 2026-11-30)** :
   - Marketplace des fonctionnalités de bout en bout : backend, MCP, CLI et interface (ticket #30, PR #39 à #45) ; avertissement préventif sur le CRM, les commandes et la télécommande (#46, #47).
   - Premier logiciel de l'« arsenal du commercial » : télécommande de poche (#46), essayée sur une session WhatsApp réelle du 28 au 30/11.

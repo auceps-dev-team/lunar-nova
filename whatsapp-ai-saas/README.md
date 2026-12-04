@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/auceps-dev-team/lunar-nova"><img src="https://img.shields.io/badge/version-1.53.0-blue.svg" alt="Version 1.53.0" /></a>
+  <a href="https://github.com/auceps-dev-team/lunar-nova"><img src="https://img.shields.io/badge/version-1.53.1-blue.svg" alt="Version 1.53.1" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg" alt="License AGPL-3.0" /></a>
   <a href="#-open-source"><img src="https://img.shields.io/badge/open%20source-oui-brightgreen.svg" alt="Open Source" /></a>
   <a href="#-pourquoi-wacopilote-"><img src="https://img.shields.io/badge/Made%20in-%F0%9F%87%A8%F0%9F%87%BE%20C%C3%B4te%20d'Ivoire-orange.svg" alt="Made in Côte d'Ivoire" /></a>
@@ -313,7 +313,7 @@ Ajoutez simplement la configuration suivante dans votre `claude_desktop_config.j
 
 WaCopilote peut confier un appel d'agent à un agent en ligne de commande installé sur le poste. C'est la fonctionnalité **« Agents CLI locaux »** du Marketplace, éteinte par défaut sur une installation neuve.
 
-**Ce qu'elle ouvre** *(lu dans `backend/services/externalAgentRunner.js` et `agentFallbackRouter.js`, après la v1.53.0)* :
+**Ce qu'elle ouvre** *(lu dans `backend/services/externalAgentRunner.js` et `agentFallbackRouter.js`, v1.53.1)* :
 - **Quels programmes** : une liste fermée, `gemini` (ou `gemini-cli`), `claude`, `aider` et `ollama`, lancés avec vos droits d'utilisateur. Jamais un programme désigné par une requête, et la liste n'est pas modifiable par réglage (v1.51.1).
 - **Quand** : avec la stratégie d'appel « CLI », dans la cascade de repli automatique (Gemini CLI, puis Claude Code), pour un agent dont le fournisseur est forcé sur `cli`, et depuis la console de test des Réglages. Celle-ci lance `wacopilote run`, le CLI de WaCopilote lui-même.
 - **Ce qu'ils reçoivent** : la consigne de l'agent et votre message, en argument. Pas le contenu écrit par des tiers : un appel qui porte des messages WhatsApp ou des fiches de prospects n'emprunte jamais ce canal. Leur environnement est réduit à une liste fermée de variables (chemins, profil, proxy), plus les identifiants propres à chaque CLI. Jamais la clé maître, ni les clés des autres fournisseurs. Délai : 120 s.
@@ -396,7 +396,7 @@ Vos conversations, vos contacts et vos clés d'API ne quittent jamais votre mach
 
 **Renforcé en v1.51.1** — l'API locale ne lance plus que les assistants en ligne de commande connus (Gemini CLI, Claude Code, Aider, Ollama), jamais un programme désigné par la requête ; les messages de vos contacts (y compris la conversation que lit le copilote) et les fiches de prospects ne sont jamais confiés aux assistants qui agissent sur votre ordinateur ; les programmes lancés par l'application (assistants, transcription locale des vocaux) ne reçoivent ni la clé maître ni les clés d'API des autres fournisseurs ; aucun site extérieur ne s'ouvre dans une fenêtre de l'application (les liens partent dans votre navigateur), et seule la page de l'application peut obtenir le jeton de l'API locale ; Electron 45, version maintenue.
 
-**Accès externes réglés dans le Marketplace** *(v1.53.0)* — le serveur MCP offert aux agents extérieurs (« MCP externe ») et les agents en ligne de commande du poste (« Agents CLI locaux ») sont deux fonctionnalités qu'on active ou éteint. Leur activation demande une confirmation qui dit ce qu'elles permettent. Les agents CLI sont éteints par défaut sur une installation neuve. Éteints, ils ne lancent plus aucun programme, pas même la détection de leurs versions *(après la v1.53.0)*. Aucun outil MCP ni aucune commande CLI ne peut changer cet état. Détail : [Bridge CLI & Protocoles Agentiques](#-bridge-cli--protocoles-agentiques-mcp).
+**Accès externes réglés dans le Marketplace** *(v1.53.0)* — le serveur MCP offert aux agents extérieurs (« MCP externe ») et les agents en ligne de commande du poste (« Agents CLI locaux ») sont deux fonctionnalités qu'on active ou éteint. Leur activation demande une confirmation qui dit ce qu'elles permettent. Les agents CLI sont éteints par défaut sur une installation neuve. Éteints, ils ne lancent plus aucun programme, pas même la détection de leurs versions *(v1.53.1)*. Aucun outil MCP ni aucune commande CLI ne peut changer cet état. Détail : [Bridge CLI & Protocoles Agentiques](#-bridge-cli--protocoles-agentiques-mcp).
 
 **Limites connues, à corriger**
 
