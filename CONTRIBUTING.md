@@ -199,6 +199,64 @@ seulement retirer l'ancienne.
 
 ---
 
+## Marketplace : fonctionnalités et accès externes
+
+Depuis la v1.53.0, chaque fonctionnalité s'active ou s'éteint depuis la page
+Marketplace (ticket #30, `whatsapp-ai-saas/docs/MARKETPLACE_ETUDE_DEPOTS.md`).
+**Éteinte veut dire éteinte, pas cachée** : ni l'interface, ni l'API locale,
+ni le serveur MCP, ni le CLI, ni une tâche de fond ne l'atteignent. Le contrôle
+se fait côté serveur ; l'interface n'est qu'un confort.
+
+### Ajouter une route, un outil MCP ou une commande CLI
+
+- Le catalogue `whatsapp-ai-saas/features/catalogue.json` est la seule
+  source. Chaque route d'API, outil MCP, commande CLI, route de l'interface et
+  entrée de menu y appartient à une fonctionnalité (`surfaces`). Sinon,
+  `backend/__tests__/featuresCatalogue.test.js` échoue : il confronte le
+  catalogue au code, dans les deux sens.
+- Une page de fonctionnalité se charge par `React.lazy` dans `App.jsx`, et un
+  routeur lourd du backend par `routeurParesseux` : une fonctionnalité éteinte
+  ne charge pas son code (règle 5.2 de l'étude).
+- Une tâche de fond enregistre son arrêt avec
+  `features.quandDesactivee(id, arreter)`.
+- Dans l'interface, un appel vers l'API d'une autre fonctionnalité que celle
+  de la page passe par `useFonctionnalite('id')`, et ne part que si elle vaut
+  `true`. `src/__tests__/marketplaceAppelsCroises.test.js` relève ces appels.
+
+### Ajouter une fonctionnalité
+
+- Une entrée dans le catalogue, avec `labelKey` et `descriptionKey` dans les
+  quatre langues (`src/locales`, vérifié par `i18nParity.test.js`).
+- Sa valeur `defaut` s'applique aux installations neuves, et une fois aux
+  installations existantes qui ne la connaissaient pas. Changer plus tard un
+  `defaut` ne touche que les nouvelles installations.
+- Ses `risques` (`automatisation-whatsapp`, `acces-externe`,
+  `execution-locale`) déclenchent une confirmation à l'activation, avec une
+  phrase par risque.
+
+### Accès externes
+
+« MCP externe » et « Agents CLI locaux » donnent à un programme extérieur un
+pouvoir sur le poste ou sur les données. Trois règles :
+
+- **Aucun outil MCP ni aucune commande CLI ne change l'état des
+  fonctionnalités.** Sinon, un agent extérieur pourrait s'ouvrir lui-même des
+  accès.
+- **Tout agent en ligne de commande est lancé par
+  `backend/services/externalAgentRunner.js`**, sur sa liste fermée
+  (`ALLOWED_COMMANDS`). Y ajouter un nom est une décision des mainteneurs. Éteinte, « Agents CLI locaux » ne lance rien, pas même la
+  détection des versions.
+- **Tout appel d'agent passe par `backend/services/agentFallbackRouter.js`**,
+  qui écarte les canaux `cli` et `mcp` éteints. Un appel qui porte du contenu
+  écrit par des tiers (messages WhatsApp, fiches de prospects) passe
+  `untrustedInput: true` : ces deux canaux sont alors exclus, même actifs.
+
+Ce que chacune ouvre est décrit dans le
+[README de l'application](whatsapp-ai-saas/README.md#-bridge-cli--protocoles-agentiques-mcp).
+Tenez cette description à jour quand vous ajoutez un outil MCP ou un canal.
+
+---
+
 ## Sécurité
 
 **N'ouvrez pas d'issue publique pour une faille.** La procédure est décrite dans

@@ -14,6 +14,9 @@ const CliAgentBridgeSettings = () => {
     // mode MCP de la console). Une route n'est appelée que si la sienne est active.
     const cliActif = useFonctionnalite('agents-cli-locaux');
     const mcpActif = useFonctionnalite('mcp-externe');
+    // `wacopilote list-agents` et `run` relèvent d'`agents` : le CLI les refuse
+    // quand elle est éteinte (PR 3), le panneau ne les propose plus.
+    const agentsActif = useFonctionnalite('agents');
 
     const [statusData, setStatusData] = useState(null);
     const [mcpConfigData, setMcpConfigData] = useState(null);
@@ -135,9 +138,14 @@ const CliAgentBridgeSettings = () => {
                             <h3 className="text-base font-bold text-gray-900 dark:text-white">
                                 {t('cliBridgeTitle') || 'Bridge CLI & Protocoles Agentiques (MCP)'}
                             </h3>
+                            {/* Version lue dans /api/cli/status, appelé seulement si
+                                agents-cli-locaux est active : pas de valeur figée
+                                (« 1.47.0 » s'affichait sinon). */}
+                            {statusData?.version && (
                             <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                v{statusData?.version || '1.47.0'}
+                                v{statusData.version}
                             </span>
+                            )}
                         </div>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                             {t('cliBridgeSubtitle') || 'Contrôle terminal entrant (Inbound) & délégation aux agents CLI du système (Outbound)'}
@@ -172,6 +180,12 @@ const CliAgentBridgeSettings = () => {
                 <span className="text-[11px] italic text-gray-400 dark:text-gray-500">
                     Se règle dans la section « Stratégie d'Appel LLM &amp; Résilience » en haut de cette page
                 </span>
+                {/* Stratégie dont le canal est éteint : le routeur l'ignore. */}
+                {((strategyInfo?.strategy === 'cli' && cliActif === false) || (strategyInfo?.strategy === 'mcp' && mcpActif === false)) && (
+                    <p role="note" data-strategie-sans-effet={strategyInfo.strategy === 'cli' ? 'agents-cli-locaux' : 'mcp-externe'} className="w-full text-xs text-amber-800 dark:text-amber-300">
+                        {t('strategieSansEffet', { nom: t(strategyInfo.strategy === 'cli' ? 'featureAgentsCliLocaux' : 'featureMcpExterne') })}
+                    </p>
+                )}
             </div>
 
             <div className="p-6 space-y-8">
@@ -191,11 +205,12 @@ const CliAgentBridgeSettings = () => {
                     {/* Commandes Clés */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
                         {[
-                            { id: 'list', title: t('cmdListTitle') || 'Lister les 26 agents', cmd: 'node bin/wacopilote.cjs list-agents' },
-                            { id: 'run', title: t('cmdRunTitle') || 'Appeler un agent', cmd: 'node bin/wacopilote.cjs run --agent copywriter --prompt "Ton prompt ici"' },
-                            { id: 'pipe', title: t('cmdPipeTitle') || 'Piping Unix / Fichier', cmd: 'cat brief.txt | node bin/wacopilote.cjs run --agent outbound_strategist --json' },
-                            { id: 'mcp', title: t('cmdMcpTitle') || 'Serveur MCP stdio', cmd: 'node bin/wacopilote.cjs mcp' }
-                        ].map((c) => (
+                            { id: 'list', title: t('cmdListTitle') || 'Lister les 26 agents', cmd: 'node bin/wacopilote.cjs list-agents', actif: agentsActif },
+                            { id: 'run', title: t('cmdRunTitle') || 'Appeler un agent', cmd: 'node bin/wacopilote.cjs run --agent copywriter --prompt "Ton prompt ici"', actif: agentsActif },
+                            { id: 'pipe', title: t('cmdPipeTitle') || 'Piping Unix / Fichier', cmd: 'cat brief.txt | node bin/wacopilote.cjs run --agent outbound_strategist --json', actif: agentsActif },
+                            // `wacopilote mcp` refuse de démarrer sans mcp-externe (PR 3).
+                            { id: 'mcp', title: t('cmdMcpTitle') || 'Serveur MCP stdio', cmd: 'node bin/wacopilote.cjs mcp', actif: mcpActif }
+                        ].filter((c) => c.actif !== false).map((c) => (
                             <div key={c.id} className="bg-gray-50 dark:bg-gray-900 p-3 rounded-xl border border-gray-100 dark:border-gray-700/80 flex flex-col justify-between">
                                 <div className="flex justify-between items-center mb-1.5">
                                     <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">{c.title}</span>
@@ -244,26 +259,23 @@ const CliAgentBridgeSettings = () => {
                     <div className="flex items-center gap-2 mb-3">
                         <ShieldCheck size={16} className="text-primary" />
                         <h4 className="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">
-                            {t('outboundCliHeading') || '2. Outils & CLI Détectés sur votre Machine'}
+                            {t('outboundCliHeading') || '2. Agents CLI détectés sur ce poste'}
                         </h4>
                     </div>
 
                     <p className="text-xs text-gray-600 dark:text-gray-400 mb-4 leading-relaxed">
-                        {t('outboundCliExplanation') || 'WaCopilote inspecte votre environnement local pour déléguer des tâches complexes aux agents autonomes ou utilitaires installés.'}
+                        {t('outboundCliExplanation') || 'WaCopilote ne lance que les agents de cette liste fermée : Gemini CLI, Claude Code, Aider et Ollama.'}
                     </p>
 
                     {cliActif === false ? <AvisFonctionnaliteEteinte id="agents-cli-locaux" /> : (<>
 
+                    {/* Pas de liste fictive pendant le chargement : elle montrait
+                        node et git « installés » avant toute détection. */}
+                    {!statusData?.installedClis ? (
+                        <p className="text-[11px] text-gray-400 dark:text-gray-500">{t('detecting')}</p>
+                    ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-                        {(statusData?.installedClis || [
-                            { command: 'gemini', installed: false },
-                            { command: 'gcloud', installed: false },
-                            { command: 'claude', installed: false },
-                            { command: 'ollama', installed: false },
-                            { command: 'python', installed: false },
-                            { command: 'node', installed: true, version: 'v20.x' },
-                            { command: 'git', installed: true, version: 'git' }
-                        ]).map((cli) => (
+                        {statusData.installedClis.map((cli) => (
                             <div
                                 key={cli.command}
                                 className={`p-3 rounded-xl border flex flex-col justify-between transition-all ${cli.installed
@@ -294,6 +306,7 @@ const CliAgentBridgeSettings = () => {
                             </div>
                         ))}
                     </div>
+                    )}
 
                     {/* Note d'information pour Google CLI / Gemini */}
                     <div className="mt-3 p-3 bg-blue-50/60 dark:bg-blue-950/20 rounded-xl border border-blue-100 dark:border-blue-900/40 flex items-start gap-2.5 text-xs text-blue-800 dark:text-blue-300">
@@ -301,7 +314,7 @@ const CliAgentBridgeSettings = () => {
                         <div>
                             <span className="font-semibold">Note sur Google CLI & Gemini : </span>
                             <span>
-                                Si le binaire global n'est pas dans votre PATH, vous pouvez installer le CLI Google Gemini via <code className="bg-white/80 dark:bg-black/30 px-1 py-0.5 rounded font-mono text-[11px]">npm install -g @google/gemini-cli</code> ou Google Cloud SDK (<code className="bg-white/80 dark:bg-black/30 px-1 py-0.5 rounded font-mono text-[11px]">gcloud</code>). Le moteur Gemini natif de WaCopilote reste toujours utilisable via le bridge.
+                                Si le binaire global n'est pas dans votre PATH, vous pouvez installer le CLI Google Gemini via <code className="bg-white/80 dark:bg-black/30 px-1 py-0.5 rounded font-mono text-[11px]">npm install -g @google/gemini-cli</code>. Le moteur Gemini natif de WaCopilote reste toujours utilisable via le bridge.
                             </span>
                         </div>
                     </div>
