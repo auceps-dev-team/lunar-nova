@@ -9,7 +9,7 @@
     "dev": "node server.js"
   },
   "dependencies": {
-    "@google/genai": "^3.6.1",
+    "@google/genai": "^3.7.0",
     "cors": "^2.8.5",
     "cross-spawn": "^7.0.6",
     "dotenv": "^17.3.1",
@@ -19,9 +19,9 @@
     "jsdom": "^31.0.1",
     "node-fetch": "^3.3.2",
     "ollama": "^0.6.4",
-    "openai": "^7.61.0",
+    "openai": "^7.69.0",
     "pdf-parse": "^2.4.5",
-    "playwright": "^1.65.1",
+    "playwright": "^1.65.2",
     "puppeteer-core": "^25.11.0",
     "redis": "^5.11.0",
     "sqlite": "^5.1.1",
